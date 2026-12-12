@@ -1,0 +1,58 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --iq-bg-main: #f8fafc;
+  --iq-bg-secondary: #ffffff;
+  --iq-bg-card: #ffffff;
+  --iq-border: #e2e8f0;
+  --iq-accent: #0f172a;
+  --iq-accent-text: #0f766e;
+  --iq-text-main: #0f172a;
+  --iq-text-muted: #64748b;
+}
+
+.dark {
+  color-scheme: dark;
+  --iq-bg-main: #080808;
+  --iq-bg-secondary: #111111;
+  --iq-bg-card: #171717;
+  --iq-border: rgba(140, 106, 34, 0.35);
+  --iq-accent: #d4af37;
+  --iq-accent-text: #e8cd82;
+  --iq-text-main: #f5f5f5;
+  --iq-text-muted: #a7a7a7;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--iq-bg-main);
+    color: var(--iq-text-main);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+}
+
+/* Consistent Black & Dark Gold surfaces for dark mode */
+.dark .iq-surface {
+  background-color: #171717;
+  border-color: rgba(140, 106, 34, 0.35);
+}
+
+.dark .iq-surface-alt {
+  background-color: #111111;
+  border-color: rgba(140, 106, 34, 0.28);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

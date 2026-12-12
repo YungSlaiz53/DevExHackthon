@@ -1,0 +1,8 @@
+{
+  "name": "InvestIQ — DevExHackthon",
+  "description": "Institutional equity research, Cardano SHA-256 verification, and escrow marketplace built with cardano-init, Aiken, MeshJS, and contracts-library.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
