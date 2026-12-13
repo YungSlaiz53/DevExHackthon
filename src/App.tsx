@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiRequest } from "./api";
 import { WorkspaceShell } from "./components/Shell";
 import { AdminPortalPage } from "./pages/AdminPortalPage";
@@ -107,6 +107,36 @@ export function App() {
       window.removeEventListener("hashchange", syncRoute);
     };
   }, []);
+
+  const brandClickRef = useRef<{ count: number; lastAt: number }>({
+    count: 0,
+    lastAt: 0,
+  });
+
+  const handleBrandClick = useCallback(
+    (fallbackPage?: PageId) => {
+      const now = Date.now();
+      const nextCount =
+        now - brandClickRef.current.lastAt <= 1500
+          ? brandClickRef.current.count + 1
+          : 1;
+      brandClickRef.current = { count: nextCount, lastAt: now };
+
+      if (nextCount >= 3) {
+        brandClickRef.current = { count: 0, lastAt: 0 };
+        if (typeof window !== "undefined") {
+          window.history.pushState(null, "", "/admin");
+        }
+        setIsAdminRoute(true);
+        return;
+      }
+
+      if (fallbackPage) {
+        setPage(fallbackPage);
+      }
+    },
+    [],
+  );
 
   const toggleTheme = () =>
     setTheme((prev) => (prev === "dark" ? "light" : "dark"));
@@ -326,6 +356,7 @@ export function App() {
         theme={theme}
         onToggleTheme={toggleTheme}
         onNavigate={navigate}
+        onBrandClick={() => handleBrandClick("landing")}
         isAuthenticated={Boolean(user)}
       />
     );
@@ -336,6 +367,7 @@ export function App() {
       <AuthPage
         onAuthSuccess={handleAuthenticated}
         onNavigate={navigate}
+        onBrandClick={() => handleBrandClick("landing")}
       />
     );
   }
@@ -351,6 +383,7 @@ export function App() {
     <WorkspaceShell
       activePage={page}
       onNavigate={navigate}
+      onBrandClick={() => handleBrandClick("landing")}
       user={user}
       wallet={wallet}
       network={activeNetwork}

@@ -1716,7 +1716,7 @@ function defaultAdminConfig(): PlatformAdminConfig {
       process.env.BROKERAGE_API_KEY?.trim(),
   );
   return {
-    adminIdentifier: process.env.ADMIN_IDENTIFIER?.trim() || "ADMIN01",
+    adminIdentifier: process.env.ADMIN_IDENTIFIER?.trim() || "INADMIN",
     adminPasswordHash: null,
     adminPasswordSalt: null,
     adminClaimed: false,
@@ -1908,14 +1908,16 @@ function normalizeStore(raw: Partial<InvestIQStore>): InvestIQStore {
     deliveryNote: o.deliveryNote ?? null,
   }));
 
-  const rawIdentifier = raw.adminConfig?.adminIdentifier;
+  const rawClaimed = Boolean(
+    raw.adminConfig?.adminClaimed && raw.adminConfig?.adminPasswordHash,
+  );
+  const rawIdentifier = raw.adminConfig?.adminIdentifier?.trim();
   const envId = process.env.ADMIN_IDENTIFIER?.trim();
   const normalizedIdentifier =
-    envId && envId !== "INADMIN"
-      ? envId
-      : rawIdentifier && rawIdentifier !== "INADMIN"
-        ? rawIdentifier
-        : "ADMIN01";
+    rawClaimed && rawIdentifier
+      ? rawIdentifier
+      : envId ||
+        (rawIdentifier && rawIdentifier !== "ADMIN01" ? rawIdentifier : "INADMIN");
 
   const adminConfig: PlatformAdminConfig = {
     ...seed.adminConfig,

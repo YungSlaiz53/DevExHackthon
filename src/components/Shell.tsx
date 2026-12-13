@@ -50,6 +50,7 @@ const SECONDARY_LABELS: Partial<Record<PageId, string>> = {
 export function WorkspaceShell({
   activePage,
   onNavigate,
+  onBrandClick,
   user,
   wallet,
   network,
@@ -61,6 +62,7 @@ export function WorkspaceShell({
 }: {
   activePage: PageId;
   onNavigate: (page: PageId) => void;
+  onBrandClick: () => void;
   user: UserAccount | null;
   wallet: WalletConnection | null;
   network: CardanoNetworkId;
@@ -150,7 +152,7 @@ export function WorkspaceShell({
         <div className="flex h-16 items-center justify-between border-b border-slate-200 dark:border-[#8C6A22]/35 px-5">
           <button
             type="button"
-            onClick={() => onNavigate("landing")}
+            onClick={onBrandClick}
             className="text-lg font-bold tracking-tight text-slate-900 dark:text-[#E8CD82] whitespace-nowrap"
           >
             InvestIQ
@@ -185,9 +187,16 @@ export function WorkspaceShell({
           />
           <aside className="relative z-10 flex w-72 flex-col bg-white dark:bg-[#111111] border-r border-slate-200 dark:border-[#8C6A22]/35">
             <div className="flex h-16 items-center justify-between border-b border-slate-200 dark:border-[#8C6A22]/35 px-5">
-              <span className="text-lg font-bold text-slate-900 dark:text-[#E8CD82]">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  onBrandClick();
+                }}
+                className="text-lg font-bold text-slate-900 dark:text-[#E8CD82]"
+              >
                 InvestIQ
-              </span>
+              </button>
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
@@ -215,7 +224,13 @@ export function WorkspaceShell({
               <Menu className="h-5 w-5" />
             </button>
             <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-[#A7A7A7] truncate">
-              <span>InvestIQ</span>
+              <button
+                type="button"
+                onClick={onBrandClick}
+                className="hover:text-slate-900 dark:hover:text-[#E8CD82] transition-colors"
+              >
+                InvestIQ
+              </button>
               <span aria-hidden="true">/</span>
               <span className="font-semibold text-slate-900 dark:text-[#F5F5F5] truncate">
                 {currentLabel}

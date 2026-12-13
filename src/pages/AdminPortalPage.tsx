@@ -55,7 +55,7 @@ export function AdminPortalPage({
   onPlatformNetworkSynced: (network: CardanoNetworkId) => void;
 }) {
   const [setupState, setSetupState] = useState<AdminStatusState | null>(null);
-  const [identifier, setIdentifier] = useState("ADMIN01");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [adminToken, setAdminToken] = useState<string | null>(null);
@@ -79,10 +79,13 @@ export function AdminPortalPage({
   const [marketDataNotice, setMarketDataNotice] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
 
-  // Password rotation form
+  // Password & credentials rotation / reset form
   const [currentAdminPw, setCurrentAdminPw] = useState("");
+  const [newAdminId, setNewAdminId] = useState("");
   const [newAdminPw, setNewAdminPw] = useState("");
   const [rotatingPw, setRotatingPw] = useState(false);
+  const [resetConfirmPw, setResetConfirmPw] = useState("");
+  const [resettingPortal, setResettingPortal] = useState(false);
 
   // Admin Research Publishing & Cardano Anchor Controls
   const [repTicker, setRepTicker] = useState("AAPL");
@@ -114,7 +117,6 @@ export function AdminPortalPage({
     try {
       const res = await apiRequest<AdminStatusState>("/api/admin/status");
       setSetupState(res);
-      setIdentifier(res.adminIdentifier);
     } catch {
       setAuthError("Unable to reach Admin service.");
     }
@@ -178,8 +180,10 @@ export function AdminPortalPage({
         },
       );
       setAdminToken(res.token);
+      setIdentifier("");
       setPassword("");
       setConfirmPassword("");
+      await loadStatus();
       await loadAdminData(res.token);
     } catch (err) {
       setAuthError(
@@ -287,23 +291,60 @@ export function AdminPortalPage({
     setActionNotice(null);
     setActionError(null);
     try {
-      await apiRequest("/api/admin/change-password", {
-        method: "POST",
-        token: adminToken,
-        body: {
-          currentPassword: currentAdminPw,
-          newPassword: newAdminPw,
+      const res = await apiRequest<{ adminIdentifier: string; token: string }>(
+        "/api/admin/change-password",
+        {
+          method: "POST",
+          token: adminToken,
+          body: {
+            currentPassword: currentAdminPw,
+            newPassword: newAdminPw,
+            newIdentifier: newAdminId.trim() || undefined,
+          },
         },
-      });
+      );
+      setAdminToken(res.token);
       setCurrentAdminPw("");
+      setNewAdminId("");
       setNewAdminPw("");
-      setActionNotice("Admin password updated securely.");
+      await loadStatus();
+      setActionNotice(
+        `Admin credentials updated (${res.adminIdentifier}).`,
+      );
     } catch (err) {
       setActionError(
-        err instanceof Error ? err.message : "Password update failed.",
+        err instanceof Error ? err.message : "Credential update failed.",
       );
     } finally {
       setRotatingPw(false);
+    }
+  };
+
+  const handleResetPortal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken) return;
+    setResettingPortal(true);
+    setActionNotice(null);
+    setActionError(null);
+    try {
+      await apiRequest("/api/admin/reset", {
+        method: "POST",
+        token: adminToken,
+        body: { currentPassword: resetConfirmPw },
+      });
+      setResetConfirmPw("");
+      setAdminToken(null);
+      setOverview(null);
+      setIdentifier("");
+      setPassword("");
+      setConfirmPassword("");
+      await loadStatus();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Failed to reset admin portal.",
+      );
+    } finally {
+      setResettingPortal(false);
     }
   };
 
@@ -485,26 +526,25 @@ export function AdminPortalPage({
                 </span>
               </div>
               <h1 className="text-xl font-bold text-[#F5F5F5]">
-                Set Initial Admin Password
+                Set New Admin Credentials
               </h1>
               <p className="text-xs leading-relaxed text-[#A7A7A7]">
-                Configure the administrator password for{" "}
-                <span className="font-mono text-[#E8CD82]">
-                  {setupState.adminIdentifier}
-                </span>{" "}
-                to claim the admin operations console and manage network routing.
+                Enter your desired administrator login ID and password to
+                initialize the admin operations console.
               </p>
 
               <div>
                 <label className="block text-xs font-medium text-[#A7A7A7] mb-1">
-                  Admin Identifier
+                  New Admin Login
                 </label>
                 <input
                   type="text"
                   required
+                  minLength={3}
+                  maxLength={32}
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="ADMIN01"
+                  placeholder="Enter admin login (e.g. INADMIN)"
                   className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 font-mono text-sm text-[#F5F5F5] focus:border-[#D4AF37] focus:outline-none"
                 />
               </div>
@@ -551,7 +591,7 @@ export function AdminPortalPage({
                 disabled={authBusy}
                 className="w-full rounded-md bg-[#D4AF37] py-2.5 text-sm font-semibold text-[#080808] hover:bg-[#E8CD82] disabled:opacity-50"
               >
-                {authBusy ? "Saving Credentials…" : "Claim & Open Admin Portal"}
+                {authBusy ? "Saving Credentials…" : "Save & Open Admin Portal"}
               </button>
             </form>
           ) : (
@@ -569,21 +609,20 @@ export function AdminPortalPage({
                 Admin Sign In
               </h1>
               <p className="text-xs leading-relaxed text-[#A7A7A7]">
-                Authenticate with your platform administrator identifier (
-                <span className="font-mono text-[#E8CD82]">ADMIN01</span>) and
-                password.
+                Enter your administrator login ID and password to access the
+                operations console.
               </p>
 
               <div>
                 <label className="block text-xs font-medium text-[#A7A7A7] mb-1">
-                  Admin Identifier
+                  Admin Login
                 </label>
                 <input
                   type="text"
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="ADMIN01"
+                  placeholder="Enter admin login"
                   className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 font-mono text-sm text-[#F5F5F5] focus:border-[#D4AF37] focus:outline-none"
                 />
               </div>
@@ -597,6 +636,7 @@ export function AdminPortalPage({
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter password"
                   className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 text-sm text-[#F5F5F5] focus:border-[#D4AF37] focus:outline-none"
                 />
               </div>
@@ -638,7 +678,7 @@ export function AdminPortalPage({
                 InvestIQ Admin Operations
               </div>
               <div className="font-mono text-[11px] text-[#E8CD82]">
-                Session: {setupState?.adminIdentifier ?? "ADMIN01"} · Active
+                Session: {setupState?.adminIdentifier ?? "INADMIN"} · Active
                 Network:{" "}
                 {overview?.platformConfig.platformCardanoNetwork.toUpperCase() ??
                   "PREPROD"}{" "}
@@ -1719,7 +1759,7 @@ export function AdminPortalPage({
                 </h2>
               </div>
               <p className="text-xs leading-relaxed text-[#A7A7A7]">
-                Only the Admin account (<span className="font-mono text-[#E8CD82]">ADMIN01</span>)
+                Only the Admin account (<span className="font-mono text-[#E8CD82]">INADMIN</span>)
                 can switch the platform execution network between Cardano Preprod, Cardano
                 Mainnet, and Yaci DevKit. Connected user wallets must match the active
                 platform network before funding, buying, or withdrawing.
@@ -1833,15 +1873,15 @@ export function AdminPortalPage({
               </div>
             </section>
 
-            {/* Rotate Admin Password */}
+            {/* Update Admin Login & Password */}
             <form
               onSubmit={handleRotatePassword}
               className="rounded-xl border border-[#8C6A22]/45 bg-[#171717] p-6 space-y-4"
             >
               <h2 className="text-sm font-semibold text-[#F5F5F5]">
-                Rotate Admin Password
+                Update Admin Login &amp; Password
               </h2>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-3">
                 <div>
                   <label className="block text-xs text-[#A7A7A7] mb-1">
                     Current Admin Password
@@ -1856,12 +1896,26 @@ export function AdminPortalPage({
                 </div>
                 <div>
                   <label className="block text-xs text-[#A7A7A7] mb-1">
-                    New Admin Password (min 8 chars)
+                    New Admin Login (optional)
+                  </label>
+                  <input
+                    type="text"
+                    minLength={3}
+                    maxLength={32}
+                    value={newAdminId}
+                    onChange={(e) => setNewAdminId(e.target.value)}
+                    placeholder={setupState?.adminIdentifier ?? "INADMIN"}
+                    className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 font-mono text-sm text-[#F5F5F5]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-[#A7A7A7] mb-1">
+                    New Admin Password (min 6 chars)
                   </label>
                   <input
                     type="password"
                     required
-                    minLength={8}
+                    minLength={6}
                     value={newAdminPw}
                     onChange={(e) => setNewAdminPw(e.target.value)}
                     className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 text-sm text-[#F5F5F5]"
@@ -1873,8 +1927,43 @@ export function AdminPortalPage({
                 disabled={rotatingPw}
                 className="rounded-md border border-[#8C6A22] bg-[#111111] px-4 py-2 text-xs font-semibold text-[#E8CD82] hover:bg-[#080808] disabled:opacity-50"
               >
-                {rotatingPw ? "Updating…" : "Update Admin Password"}
+                {rotatingPw ? "Updating…" : "Update Admin Credentials"}
               </button>
+            </form>
+
+            {/* Reset Admin Portal to First-Run Setup */}
+            <form
+              onSubmit={handleResetPortal}
+              className="rounded-xl border border-red-900/50 bg-[#171717] p-6 space-y-4"
+            >
+              <h2 className="text-sm font-semibold text-[#F5F5F5]">
+                Reset Admin Portal Credentials
+              </h2>
+              <p className="text-xs text-[#A7A7A7]">
+                Clears stored admin login credentials and returns the portal to
+                the setup form so you can enter new details.
+              </p>
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="min-w-[240px] flex-1">
+                  <label className="block text-xs text-[#A7A7A7] mb-1">
+                    Confirm Current Password
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    value={resetConfirmPw}
+                    onChange={(e) => setResetConfirmPw(e.target.value)}
+                    className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 text-sm text-[#F5F5F5]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={resettingPortal}
+                  className="rounded-md border border-red-800/70 bg-red-950/40 px-4 py-2 text-xs font-semibold text-red-200 hover:bg-red-950/70 disabled:opacity-50"
+                >
+                  {resettingPortal ? "Resetting…" : "Reset Admin Portal"}
+                </button>
+              </div>
             </form>
           </div>
         )}

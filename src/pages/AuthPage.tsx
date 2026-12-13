@@ -39,9 +39,11 @@ const ACTIVITY_CARDS: {
 export function AuthPage({
   onAuthSuccess,
   onNavigate,
+  onBrandClick,
 }: {
   onAuthSuccess: (user: UserAccount, token: string) => void;
   onNavigate: (page: PageId) => void;
+  onBrandClick: () => void;
 }) {
   const [mode, setMode] = useState<"login" | "register">("register");
   const [step, setStep] = useState<"credentials" | "onboarding">("credentials");
@@ -241,7 +243,7 @@ export function AuthPage({
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => onNavigate("landing")}
+            onClick={onBrandClick}
             className="text-lg font-bold tracking-tight text-slate-900 dark:text-[#E8CD82]"
           >
             InvestIQ

@@ -3,11 +3,13 @@ import type { PageId } from "../types";
 
 export function LandingPage({
   onNavigate,
+  onBrandClick,
   isAuthenticated,
   theme,
   onToggleTheme,
 }: {
   onNavigate: (page: PageId) => void;
+  onBrandClick: () => void;
   isAuthenticated: boolean;
   theme: "light" | "dark";
   onToggleTheme: () => void;
@@ -19,7 +21,7 @@ export function LandingPage({
         <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-8 px-6 py-4">
           <button
             type="button"
-            onClick={() => onNavigate("landing")}
+            onClick={onBrandClick}
             className="text-lg font-bold tracking-tight text-slate-900 dark:text-[#E8CD82] whitespace-nowrap shrink-0"
           >
             InvestIQ

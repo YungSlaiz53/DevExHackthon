@@ -11,6 +11,7 @@ import {
   getAdminSetupState,
   loginAdmin,
   requireAdminAuth,
+  resetAdminPortal,
   rotateAdminPassword,
   updateAdminPlatformSettings,
 } from "./server/admin.js";
@@ -1549,7 +1550,7 @@ app.get("/api/verify-investment/history", requireAuth, (req: AuthedRequest, res)
   res.json({ checks });
 });
 
-// Protected Admin Portal Routes (ADMIN01 — separate session & strict auth)
+// Protected Admin Portal Routes (INADMIN — separate session & strict auth)
 app.get("/api/admin/status", (_req, res) => {
   res.json(getAdminSetupState());
 });
@@ -1588,15 +1589,31 @@ app.post("/api/admin/login", (req, res) => {
 
 app.post("/api/admin/change-password", requireAdminAuth, (req, res) => {
   try {
-    const { currentPassword, newPassword } = req.body ?? {};
-    rotateAdminPassword({
+    const { currentPassword, newPassword, newIdentifier } = req.body ?? {};
+    const result = rotateAdminPassword({
       currentPassword: String(currentPassword ?? ""),
       newPassword: String(newPassword ?? ""),
+      newIdentifier:
+        typeof newIdentifier === "string" && newIdentifier.trim()
+          ? newIdentifier
+          : undefined,
     });
-    res.json({ ok: true });
+    res.json({ ok: true, ...result });
   } catch (err) {
     res.status(400).json({
-      error: err instanceof Error ? err.message : "Failed to update admin password.",
+      error: err instanceof Error ? err.message : "Failed to update admin credentials.",
+    });
+  }
+});
+
+app.post("/api/admin/reset", requireAdminAuth, (req, res) => {
+  try {
+    const { currentPassword } = req.body ?? {};
+    resetAdminPortal({ currentPassword: String(currentPassword ?? "") });
+    res.json({ ok: true, status: getAdminSetupState() });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "Failed to reset admin portal.",
     });
   }
 });
