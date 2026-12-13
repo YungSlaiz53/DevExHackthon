@@ -10,6 +10,7 @@ import type {
 import {
   connectCip30Wallet,
   decodeCborLovelace,
+  extractWalletErrorMessage,
   formatLovelaceToAda,
   lovelaceToAdaNumber,
   scanInstalledCardanoWallets,
@@ -95,7 +96,7 @@ export function WalletPage({
       );
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to connect CIP-30 wallet.",
+        extractWalletErrorMessage(err, "Failed to connect CIP-30 wallet."),
       );
     } finally {
       setConnectingKey(null);
@@ -114,7 +115,9 @@ export function WalletPage({
       );
       onConnect(refreshed);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to refresh wallet balance.");
+      setError(
+        extractWalletErrorMessage(err, "Failed to refresh wallet balance."),
+      );
     } finally {
       setConnectingKey(null);
     }

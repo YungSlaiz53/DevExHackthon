@@ -139,34 +139,106 @@ export function scanInstalledCardanoWallets(): DetectedCip30Wallet[] {
   const seen = new Set<string>();
 
   for (const meta of SUPPORTED_CARDANO_WALLETS) {
-    const provider = cardanoObj[meta.key];
-    if (provider && typeof provider.enable === "function") {
-      seen.add(meta.key);
-      detected.push({
-        key: meta.key,
-        label: provider.name || meta.label,
-        icon: provider.icon,
-        apiVersion: provider.apiVersion,
-        description: meta.description,
-      });
+    try {
+      const provider = cardanoObj[meta.key];
+      if (provider && typeof provider.enable === "function") {
+        seen.add(meta.key);
+        detected.push({
+          key: meta.key,
+          label: provider.name || meta.label,
+          icon: provider.icon,
+          apiVersion: provider.apiVersion,
+          description: meta.description,
+        });
+      }
+    } catch {
+      // Ignore misbehaving extension getters
     }
   }
 
-  for (const [key, provider] of Object.entries(cardanoObj)) {
-    if (seen.has(key)) continue;
-    if (provider && typeof provider.enable === "function") {
-      seen.add(key);
-      detected.push({
-        key,
-        label: provider.name || key,
-        icon: provider.icon,
-        apiVersion: provider.apiVersion,
-        description: "Detected CIP-30 browser extension",
-      });
+  try {
+    for (const [key, provider] of Object.entries(cardanoObj)) {
+      if (seen.has(key)) continue;
+      try {
+        if (provider && typeof provider.enable === "function") {
+          seen.add(key);
+          detected.push({
+            key,
+            label: provider.name || key,
+            icon: provider.icon,
+            apiVersion: provider.apiVersion,
+            description: "Detected CIP-30 browser extension",
+          });
+        }
+      } catch {
+        // Ignore individual broken wallet entries
+      }
     }
+  } catch {
+    // Ignore enumeration errors on window.cardano
   }
 
   return detected;
+}
+
+export function isWalletEmptyAccountError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const obj = err as { code?: unknown; message?: unknown; info?: unknown };
+  const msg = String(obj.info ?? obj.message ?? "");
+  return obj.code === 4001 && /at least one account/i.test(msg);
+}
+
+export function extractWalletErrorMessage(
+  err: unknown,
+  fallback = "Failed to connect CIP-30 wallet.",
+): string {
+  if (err instanceof Error && err.message.trim()) {
+    return err.message;
+  }
+  if (typeof err === "string" && err.trim()) {
+    return err.trim();
+  }
+  if (err && typeof err === "object") {
+    const obj = err as { code?: unknown; info?: unknown; message?: unknown };
+    const rawMsg =
+      typeof obj.info === "string" && obj.info.trim()
+        ? obj.info.trim()
+        : typeof obj.message === "string" && obj.message.trim()
+          ? obj.message.trim()
+          : "";
+    if (rawMsg) {
+      return typeof obj.code === "number" ? `${rawMsg} (code ${obj.code})` : rawMsg;
+    }
+  }
+  return fallback;
+}
+
+export function normalizeCip30Error(
+  err: unknown,
+  fallbackLabel: string,
+  platformNetwork: CardanoNetworkId,
+): Error {
+  if (isWalletEmptyAccountError(err)) {
+    return new Error(
+      `${fallbackLabel} has no active account yet (code 4001). Open the ${fallbackLabel} extension to create or select an account, or bind a ${platformNetwork.toUpperCase()} Bech32 address manually below.`,
+    );
+  }
+  if (err && typeof err === "object") {
+    const obj = err as { code?: unknown; info?: unknown; message?: unknown };
+    const rawMsg = String(obj.info ?? obj.message ?? "");
+    if (obj.code === -3 || /user declined|rejected|cancel/i.test(rawMsg)) {
+      return new Error(
+        `Connection request was declined in ${fallbackLabel}. Approve the connection prompt in your wallet extension and retry.`,
+      );
+    }
+  }
+  const message = extractWalletErrorMessage(
+    err,
+    `Failed to connect ${fallbackLabel}.`,
+  );
+  return err instanceof Error && err.message === message
+    ? err
+    : new Error(message);
 }
 
 function hexToBytes(hex: string): Uint8Array | null {
@@ -357,8 +429,20 @@ export async function connectCip30Wallet(
   if (!provider || typeof provider.enable !== "function") {
     throw new Error(`Cardano wallet extension "${fallbackLabel}" is not installed in this browser.`);
   }
-  const api = await provider.enable();
-  const networkId = await api.getNetworkId();
+
+  let api: Cip30WalletApi;
+  try {
+    api = await provider.enable();
+  } catch (err) {
+    throw normalizeCip30Error(err, fallbackLabel, platformNetwork);
+  }
+
+  let networkId: number;
+  try {
+    networkId = await api.getNetworkId();
+  } catch (err) {
+    throw normalizeCip30Error(err, fallbackLabel, platformNetwork);
+  }
 
   if (platformNetwork === "mainnet" && networkId !== 1) {
     throw new Error(
@@ -371,12 +455,44 @@ export async function connectCip30Wallet(
     );
   }
 
-  const used = await api.getUsedAddresses();
-  const unused = api.getUnusedAddresses ? await api.getUnusedAddresses() : [];
-  const rawAddr = used[0] || unused[0] || (await api.getChangeAddress());
+  let rawAddr = "";
+  let lastAddressError: unknown = null;
+
+  try {
+    const used = await api.getUsedAddresses();
+    if (Array.isArray(used) && used[0]) {
+      rawAddr = used[0];
+    }
+  } catch (err) {
+    lastAddressError = err;
+  }
+
+  if (!rawAddr && api.getUnusedAddresses) {
+    try {
+      const unused = await api.getUnusedAddresses();
+      if (Array.isArray(unused) && unused[0]) {
+        rawAddr = unused[0];
+      }
+    } catch (err) {
+      lastAddressError = err;
+    }
+  }
+
   if (!rawAddr) {
+    try {
+      rawAddr = await api.getChangeAddress();
+    } catch (err) {
+      lastAddressError = err;
+    }
+  }
+
+  if (!rawAddr) {
+    if (lastAddressError) {
+      throw normalizeCip30Error(lastAddressError, fallbackLabel, platformNetwork);
+    }
     throw new Error(`${fallbackLabel} returned no usable Cardano address.`);
   }
+
   const bech32Address = cip30HexAddressToBech32(rawAddr);
   if (!/^addr(_test)?1[0-9a-z]+$/.test(bech32Address)) {
     throw new Error(`Unable to decode valid Cardano address from ${fallbackLabel}.`);
