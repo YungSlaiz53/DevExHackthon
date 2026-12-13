@@ -197,9 +197,9 @@ export function SettingsPage({
               }
               className="w-full rounded-md border border-slate-300 dark:border-[#8C6A22]/50 bg-white dark:bg-[#111111] px-3 py-2 text-sm text-slate-900 dark:text-[#F5F5F5]"
             >
-              <option value="Analyse">Analyse — Research companies &amp; investments</option>
-              <option value="Buy">Buy — Discover &amp; buy research reports</option>
-              <option value="Provide">Provide — Publish reports &amp; earn ADA</option>
+              <option value="Analyse">Analyse — Research companies &amp; disclosures</option>
+              <option value="Invest">Invest — Wallet investing &amp; live ROI</option>
+              <option value="Verify">Verify — Inspect unfamiliar investment links</option>
             </select>
           </div>
           <div>
@@ -220,12 +220,12 @@ export function SettingsPage({
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-700 dark:text-[#A7A7A7] mb-1">
-              Platform Cardano Network (Admin Managed)
+              Platform Cardano Network (Admin Controlled)
             </label>
             <input
               type="text"
               disabled
-              value={`${activeNetwork.toUpperCase()} (Managed by Admin)`}
+              value={`${activeNetwork.toUpperCase()} (Switched Only by Admin)`}
               className="w-full rounded-md border border-slate-200 dark:border-[#8C6A22]/30 bg-slate-50 dark:bg-[#111111] px-3 py-2 font-mono text-xs text-slate-600 dark:text-[#E8CD82]"
             />
           </div>
@@ -254,15 +254,15 @@ export function SettingsPage({
         </button>
       </form>
 
-      {/* Read-only Infrastructure Summary */}
+      {/* Read-only Network Summary */}
       <section className="rounded-xl border border-slate-200 dark:border-[#8C6A22]/45 bg-white dark:bg-[#171717] p-6 space-y-4">
         <div>
           <h2 className="text-base font-semibold text-slate-900 dark:text-[#F5F5F5]">
-            Cardano Infrastructure Status (Read-Only)
+            Cardano Network Status (Admin Managed)
           </h2>
           <p className="text-xs text-slate-500 dark:text-[#A7A7A7]">
-            Platform network routing and endpoint credentials are managed
-            securely on the server by administration.
+            Switching between Preprod, Mainnet, and Yaci DevKit is restricted to
+            platform administrators.
           </p>
         </div>
 
@@ -282,9 +282,9 @@ export function SettingsPage({
           <div>
             Mainnet Mode:{" "}
             <span className="font-semibold text-slate-900 dark:text-[#F5F5F5]">
-              {cardanoStatus?.mainnetStatus.readOnly
-                ? "Read-Only (Locked)"
-                : "Configured"}
+              {activeNetwork === "mainnet"
+                ? "Active (Admin Selected)"
+                : "Available via Admin Switch"}
             </span>
           </div>
         </div>

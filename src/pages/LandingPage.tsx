@@ -42,17 +42,17 @@ export function LandingPage({
             </button>
             <button
               type="button"
-              onClick={() => onNavigate("marketplace")}
-              className="hover:text-slate-900 dark:hover:text-[#E8CD82] transition-colors whitespace-nowrap shrink-0"
-            >
-              Buy Research
-            </button>
-            <button
-              type="button"
               onClick={() => onNavigate("verify-investment")}
               className="hover:text-slate-900 dark:hover:text-[#E8CD82] transition-colors whitespace-nowrap shrink-0"
             >
               Verify an Investment
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("wallet")}
+              className="hover:text-slate-900 dark:hover:text-[#E8CD82] transition-colors whitespace-nowrap shrink-0"
+            >
+              Cardano Wallet
             </button>
           </nav>
 
@@ -87,7 +87,7 @@ export function LandingPage({
         <section className="grid gap-12 lg:grid-cols-12 lg:items-stretch">
           <div className="lg:col-span-7 flex flex-col justify-center space-y-6">
             <p className="text-xs font-semibold tracking-wider uppercase text-teal-700 dark:text-[#D4AF37]">
-              Company Research · Portfolio Tracking · Investment Verification
+              Company Research · Live Market ROI · Cardano Wallet Investing
             </p>
             <h1
               className="font-bold tracking-tight text-slate-900 dark:text-[#F5F5F5] leading-[1.1]"
@@ -96,13 +96,13 @@ export function LandingPage({
                 textWrap: "balance",
               }}
             >
-              Understand companies. Verify opportunities. Invest with clarity.
+              Understand companies. Connect your wallet. Invest with live market clarity.
             </h1>
             <p className="max-w-2xl text-base leading-relaxed text-slate-600 dark:text-[#A7A7A7]">
-              InvestIQ helps you study company financial reports in plain English,
-              explore stocks, ETFs, index funds, and bonds, verify unfamiliar
-              investment links for warning signs, and access verifiable analyst
-              research in one place.
+              InvestIQ helps you study company financial disclosures in plain
+              English, connect your Cardano CIP-30 wallet on Preprod or Mainnet,
+              track live market stock &amp; ETF ROI updated every 10 seconds,
+              and verify unfamiliar investment links before risking capital.
             </p>
             <div className="flex flex-wrap items-center gap-4 pt-2">
               <button
@@ -189,9 +189,9 @@ export function LandingPage({
             </div>
 
             <div className="rounded-lg bg-slate-50 dark:bg-[#111111] border border-slate-200/70 dark:border-[#8C6A22]/30 p-4 text-xs leading-relaxed text-slate-600 dark:text-[#A7A7A7]">
-              Every research report can record a verifiable digital fingerprint on
-              Cardano so readers can confirm the document has not changed after
-              publication.
+              Connect Lace, Eternl, Nami, Vespr, Flint, Typhon, Yoroi, NuFi,
+              or Begin to fund positions strictly from your wallet and track
+              real-time portfolio ROI.
             </div>
           </div>
         </section>
@@ -200,7 +200,7 @@ export function LandingPage({
         <section className="space-y-8">
           <div className="max-w-2xl">
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-[#F5F5F5]">
-              Research, portfolio simulation, and scam protection in one workspace.
+              Research, live market investing, and scam verification in one workspace.
             </h2>
           </div>
 
@@ -215,8 +215,8 @@ export function LandingPage({
                 </h3>
                 <p className="text-sm leading-relaxed text-slate-600 dark:text-[#A7A7A7]">
                   Review financial performance, leadership, ownership, and risks,
-                  explore global stocks and fixed-income funds, and track demo
-                  portfolio holdings with transparent ROI calculation.
+                  explore global stocks and fixed-income funds, and inspect live
+                  10-second market quotes.
                 </p>
               </div>
               <button
@@ -225,6 +225,30 @@ export function LandingPage({
                 className="w-fit rounded-md bg-slate-900 dark:bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-white dark:text-[#080808] hover:bg-slate-800 dark:hover:bg-[#E8CD82] transition-colors whitespace-nowrap"
               >
                 Explore Investments
+              </button>
+            </div>
+
+            <div className="flex flex-col justify-between rounded-xl border border-slate-200 dark:border-[#8C6A22]/40 bg-white dark:bg-[#171717] p-7 space-y-6">
+              <div className="space-y-3">
+                <div className="text-xs font-semibold text-teal-700 dark:text-[#D4AF37]">
+                  Wallet-Backed Investing
+                </div>
+                <h3 className="text-xl font-semibold text-slate-900 dark:text-[#F5F5F5]">
+                  Connect any Cardano CIP-30 wallet and track live ROI.
+                </h3>
+                <p className="text-sm leading-relaxed text-slate-600 dark:text-[#A7A7A7]">
+                  Every account starts at $0.00 / 0.00 ADA. Connect your Cardano
+                  wallet, fund positions on the active network, watch ROI% move
+                  with live stock feeds, and withdraw settled proceeds back to
+                  your wallet.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate("wallet")}
+                className="w-fit rounded-md bg-slate-900 dark:bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-white dark:text-[#080808] hover:bg-slate-800 dark:hover:bg-[#E8CD82] transition-colors whitespace-nowrap"
+              >
+                Connect Cardano Wallet
               </button>
             </div>
 
@@ -250,58 +274,35 @@ export function LandingPage({
                 Verify an Investment
               </button>
             </div>
-
-            <div className="flex flex-col justify-between rounded-xl border border-slate-200 dark:border-[#8C6A22]/40 bg-white dark:bg-[#171717] p-7 space-y-6">
-              <div className="space-y-3">
-                <div className="text-xs font-semibold text-teal-700 dark:text-[#D4AF37]">
-                  Buy &amp; Provide Research
-                </div>
-                <h3 className="text-xl font-semibold text-slate-900 dark:text-[#F5F5F5]">
-                  Independent analyst reports backed by Cardano escrow.
-                </h3>
-                <p className="text-sm leading-relaxed text-slate-600 dark:text-[#A7A7A7]">
-                  Purchase verified research reports or publish your own company
-                  dossiers with SHA-256 integrity proofs and transparent ADA
-                  escrow settlement.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate("marketplace")}
-                className="w-fit rounded-md bg-slate-900 dark:bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-white dark:text-[#080808] hover:bg-slate-800 dark:hover:bg-[#E8CD82] transition-colors whitespace-nowrap"
-              >
-                Browse Marketplace
-              </button>
-            </div>
           </div>
         </section>
 
         {/* How InvestIQ Works */}
         <section className="space-y-8">
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-[#F5F5F5]">
-            A transparent workflow for everyday and experienced investors.
+            A transparent workflow from wallet connection to live ROI tracking.
           </h2>
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {[
               {
                 step: "Step 1",
-                title: "Explore",
-                text: "Search US and international stocks, ETFs, index funds, bonds, and company profiles.",
+                title: "Connect Wallet",
+                text: "Link Lace, Eternl, Nami, Vespr, Flint, Typhon, Yoroi, or other CIP-30 wallets matching the active network.",
               },
               {
                 step: "Step 2",
-                title: "Understand",
+                title: "Analyse",
                 text: "Read plain-English financial breakdowns and structured AI analysis separating facts from scenarios.",
               },
               {
                 step: "Step 3",
-                title: "Verify",
-                text: "Check unfamiliar investment links for suspicious warning signs and verify research report fingerprints.",
+                title: "Verify & Invest",
+                text: "Check unfamiliar investment links for warning signs and execute wallet-funded buys against live quotes.",
               },
               {
                 step: "Step 4",
-                title: "Track",
-                text: "Monitor simulated portfolio holdings, cost basis, settled cash, and withdrawal rules cleanly.",
+                title: "Track & Withdraw",
+                text: "Watch live ROI% update every 10 seconds with market movement and withdraw settled funds back to your wallet.",
               },
             ].map((item) => (
               <div
@@ -322,44 +323,14 @@ export function LandingPage({
           </div>
         </section>
 
-        {/* Trust and Transparency */}
-        <section className="rounded-xl border border-slate-200 dark:border-[#8C6A22]/40 bg-white dark:bg-[#171717] p-8 sm:p-10 grid gap-8 lg:grid-cols-12 lg:items-center">
-          <div className="lg:col-span-7 space-y-4">
-            <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F5F5F5]">
-              Honest boundaries between demo brokerage and blockchain records.
-            </h2>
-            <p className="text-sm leading-relaxed text-slate-600 dark:text-[#A7A7A7]">
-              InvestIQ clearly separates simulated demo portfolio execution from
-              real regulated brokerage custody, and separates research report
-              integrity verification on Cardano from financial advice.
-            </p>
-            <p className="text-sm leading-relaxed text-slate-600 dark:text-[#A7A7A7]">
-              Marketplace reports record canonical SHA-256 fingerprints on
-              Cardano so buyers and readers can verify that documents match what
-              was published.
-            </p>
-          </div>
-          <div className="lg:col-span-5 rounded-lg border border-amber-300/70 dark:border-[#8C6A22] bg-amber-50 dark:bg-[#111111] p-6 space-y-2">
-            <div className="text-xs font-semibold text-amber-900 dark:text-[#E8CD82]">
-              Important Investor Notice
-            </div>
-            <p className="text-sm leading-relaxed text-amber-950 dark:text-[#A7A7A7]">
-              InvestIQ provides educational research and demo portfolio
-              simulation when live brokerage keys are not connected. Always
-              review official company disclosures and verify operator
-              registrations independently.
-            </p>
-          </div>
-        </section>
-
         {/* Final CTA */}
         <section className="rounded-xl bg-slate-900 dark:bg-[#111111] border border-slate-800 dark:border-[#8C6A22]/50 px-8 py-12 text-center space-y-5">
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white dark:text-[#F5F5F5]">
             Make your next investment decision better informed.
           </h2>
           <p className="mx-auto max-w-xl text-sm leading-relaxed text-slate-300 dark:text-[#A7A7A7]">
-            Create a personal InvestIQ account to analyse companies, track
-            investments, verify links, and access independent research.
+            Create a personal InvestIQ account to analyse companies, connect
+            your Cardano wallet, track live market ROI, and verify links.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
             <button
@@ -384,10 +355,8 @@ export function LandingPage({
 
       <footer className="border-t border-slate-200 dark:border-[#8C6A22]/35 bg-white dark:bg-[#111111] py-8">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 text-xs text-slate-500 dark:text-[#A7A7A7]">
-          <span>InvestIQ · Investment Research, Portfolio &amp; Verification</span>
-          <span>
-            Educational research, demo brokerage simulation &amp; Preprod Cardano marketplace
-          </span>
+          <span>InvestIQ · Company Research, Portfolio ROI &amp; Link Verification</span>
+          <span>Live market quotes · Multi-wallet Cardano CIP-30 integration</span>
         </div>
       </footer>
     </div>

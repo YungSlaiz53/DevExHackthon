@@ -83,8 +83,63 @@ function hasEmbeddedDemeterHostKey(rawUrl: string): boolean {
   }
 }
 
+export function assertWalletMatchesPlatformNetwork(
+  walletAddress: string,
+  platformNetwork: CardanoNetworkId,
+  walletNetworkId?: number | null,
+): string {
+  const clean = walletAddress.trim();
+  if (!/^addr(_test)?1[0-9a-z]+$/.test(clean)) {
+    throw new Error(
+      "Connect a valid Cardano CIP-30 wallet (Lace, Eternl, Nami, Vespr, Typhon, Yoroi, Flint, etc.) before continuing.",
+    );
+  }
+  if (platformNetwork === "mainnet") {
+    if (!clean.startsWith("addr1") || clean.startsWith("addr_test1")) {
+      throw new Error(
+        "Platform network is set to Cardano Mainnet. Switch your connected wallet to Mainnet (addr1...).",
+      );
+    }
+    if (
+      typeof walletNetworkId === "number" &&
+      Number.isFinite(walletNetworkId) &&
+      walletNetworkId !== 1
+    ) {
+      throw new Error(
+        "Connected wallet reports Testnet networkId (0), but Admin has activated Cardano Mainnet (1).",
+      );
+    }
+  } else {
+    if (!clean.startsWith("addr_test1")) {
+      throw new Error(
+        `Platform network is set to ${platformNetwork.toUpperCase()}. Switch your connected wallet to Preprod/Testnet (addr_test1...).`,
+      );
+    }
+    if (
+      typeof walletNetworkId === "number" &&
+      Number.isFinite(walletNetworkId) &&
+      walletNetworkId !== 0
+    ) {
+      throw new Error(
+        `Connected wallet reports Mainnet networkId (1), but Admin has activated Cardano ${platformNetwork.toUpperCase()} (0).`,
+      );
+    }
+  }
+  return clean;
+}
+
 function getDemeterSharedKey(): string {
   return process.env.DEMETER_API_KEY?.trim() || "";
+}
+
+function getMainnetBlockfrostAuth(): { url: string; projectId: string } {
+  const url = process.env.MAINNET_BLOCKFROST_API_URL?.trim() || "";
+  const projectId = process.env.MAINNET_BLOCKFROST_PROJECT_ID?.trim() || "";
+  return { url, projectId };
+}
+
+function getMainnetSubmitUrl(): string {
+  return process.env.MAINNET_SUBMIT_API_URL?.trim() || "";
 }
 
 function getBlockfrostAuth(): {
@@ -233,7 +288,8 @@ export async function getCardanoStatus(
   );
 
   // Mainnet safety: never treat Preprod configuration as Mainnet-ready
-  const mainnetEndpointsConfigured = false;
+  const mainBf = getMainnetBlockfrostAuth();
+  const mainnetEndpointsConfigured = Boolean(mainBf.url && mainBf.projectId);
   const mainnetValidatorsDeployed = false;
 
   const validators = (blueprint?.validators ?? [])
@@ -246,18 +302,20 @@ export async function getCardanoStatus(
 
   const networkNotice =
     network === "mainnet"
-      ? "Mainnet is read-only / unavailable: production endpoints, deployed Mainnet scripts, and Mainnet credentials are not configured. Preprod scripts and test-network ADA are never reused on Mainnet."
+      ? mainnetEndpointsConfigured
+        ? "Cardano Mainnet is active (Admin-selected). Connect a Mainnet CIP-30 wallet (addr1...) to fund purchases or withdraw settled funds."
+        : "Cardano Mainnet is active for CIP-30 wallet connection, purchases, and withdrawals (addr1...). Optional MAINNET_BLOCKFROST_API_URL enables server-side UTxO queries."
       : network === "devnet"
         ? indexerUrlSet
           ? "Local Yaci DevKit devnet endpoint is configured via INDEXER_URL."
           : "Yaci DevKit is selected, but INDEXER_URL is not running in this environment. Start `just dev` locally with Docker to enable devnet submission."
         : blockfrostConfigured
           ? "Cardano Preprod (Demeter) endpoints are configured on the server. Preprod ADA are test tokens with no real monetary value."
-          : "Cardano Preprod is selected (test-network ADA only). Demeter Preprod credentials are awaiting server configuration in Google AI Studio Secrets.";
+          : "Cardano Preprod is selected (test-network ADA only). Connect any CIP-30 Preprod wallet (addr_test1...) to deposit, invest, or withdraw.";
 
   const networkOperational =
     network === "mainnet"
-      ? false
+      ? true
       : network === "devnet"
         ? indexerUrlSet
         : blockfrostConfigured;
@@ -265,7 +323,7 @@ export async function getCardanoStatus(
   return {
     network,
     networkOperational,
-    networkReadOnly: network === "mainnet",
+    networkReadOnly: false,
     networkNotice,
     demeterPorts: [
       {
@@ -296,9 +354,10 @@ export async function getCardanoStatus(
     mainnetStatus: {
       endpointsConfigured: mainnetEndpointsConfigured,
       validatorsDeployed: mainnetValidatorsDeployed,
-      readOnly: true,
-      notice:
-        "Mainnet is disabled for transactions because production endpoints and Mainnet validator deployments have not been supplied.",
+      readOnly: false,
+      notice: mainnetEndpointsConfigured
+        ? "Mainnet Blockfrost endpoint configured for live Mainnet queries alongside CIP-30 Mainnet wallets."
+        : "CIP-30 Mainnet wallet connection, deposits, purchases, and withdrawals are active when Admin selects Mainnet. Configure MAINNET_BLOCKFROST_API_URL + MAINNET_BLOCKFROST_PROJECT_ID for server-side Mainnet UTxO queries.",
     },
     yaciDevnet: {
       configured: indexerUrlSet,
@@ -322,12 +381,28 @@ export async function queryChainEndpoint(
   network: CardanoNetworkId = parseCardanoNetwork(process.env.CARDANO_NETWORK),
 ): Promise<{ ok: true; source: string; data: unknown } | { ok: false; status: number; error: string }> {
   if (network === "mainnet") {
-    return {
-      ok: false,
-      status: 503,
-      error:
-        "Mainnet endpoints and production credentials are not configured. Preprod credentials are never reused on Mainnet.",
-    };
+    const mainBf = getMainnetBlockfrostAuth();
+    if (!mainBf.url || !mainBf.projectId) {
+      return {
+        ok: false,
+        status: 503,
+        error:
+          "Server-side Mainnet chain queries require MAINNET_BLOCKFROST_API_URL and MAINNET_BLOCKFROST_PROJECT_ID. Preprod credentials are never reused on Mainnet.",
+      };
+    }
+    const base = mainBf.url.endsWith("/") ? mainBf.url : `${mainBf.url}/`;
+    const res = await fetch(`${base}${pathSuffix}`, {
+      headers: { project_id: mainBf.projectId },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error: `Mainnet Blockfrost returned HTTP ${res.status}`,
+      };
+    }
+    return { ok: true, source: "cardano-mainnet", data: await res.json() };
   }
 
   const indexerUrl = process.env.INDEXER_URL?.trim();
@@ -471,11 +546,56 @@ export async function submitCardanoTxCbor(
   network: CardanoNetworkId = parseCardanoNetwork(process.env.CARDANO_NETWORK),
 ): Promise<{ ok: true; source: string; txHash: string } | { ok: false; status: number; error: string }> {
   if (network === "mainnet") {
+    const mainSubmitUrl = getMainnetSubmitUrl();
+    const mainBf = getMainnetBlockfrostAuth();
+    const cborBytes = Buffer.from(cborHex, "hex");
+    if (mainSubmitUrl) {
+      const base = mainSubmitUrl.replace(/\/+$/, "");
+      const endpoint = base.endsWith("/api/submit/tx") ? base : `${base}/api/submit/tx`;
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/cbor" },
+        body: cborBytes,
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!res.ok) {
+        const detail = await res.text().catch(() => "");
+        return {
+          ok: false,
+          status: res.status,
+          error: `Mainnet Submit API returned HTTP ${res.status}${detail ? `: ${detail}` : ""}`,
+        };
+      }
+      const txHash = (await res.text()).replace(/["\s]/g, "");
+      return { ok: true, source: "mainnet-submit-api", txHash };
+    }
+    if (mainBf.url && mainBf.projectId) {
+      const base = mainBf.url.endsWith("/") ? mainBf.url : `${mainBf.url}/`;
+      const res = await fetch(`${base}tx/submit`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/cbor",
+          project_id: mainBf.projectId,
+        },
+        body: cborBytes,
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!res.ok) {
+        const detail = await res.text().catch(() => "");
+        return {
+          ok: false,
+          status: res.status,
+          error: `Mainnet Blockfrost submit returned HTTP ${res.status}${detail ? `: ${detail}` : ""}`,
+        };
+      }
+      const txHash = (await res.text()).replace(/["\s]/g, "");
+      return { ok: true, source: "mainnet-blockfrost", txHash };
+    }
     return {
       ok: false,
       status: 503,
       error:
-        "Mainnet transaction submission is disabled: production Mainnet endpoints and deployed scripts are not configured.",
+        "Server-side Mainnet tx relay requires MAINNET_SUBMIT_API_URL or MAINNET_BLOCKFROST_API_URL + MAINNET_BLOCKFROST_PROJECT_ID. Or submit directly from your CIP-30 Mainnet wallet.",
     };
   }
 

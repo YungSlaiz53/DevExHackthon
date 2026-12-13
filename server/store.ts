@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-export type PrimaryActivity = "Analyse" | "Buy" | "Provide";
+export type PrimaryActivity = "Analyse" | "Invest" | "Verify";
 export type CardanoNetworkId = "preprod" | "mainnet" | "devnet";
 
 export const RESEARCH_CATEGORIES = [
@@ -86,7 +86,7 @@ export type InvestmentAsset = {
   dividendYieldPct: number;
   expenseRatioPct: number | null;
   riskLevel: "Low" | "Moderate" | "Elevated" | "High";
-  tradableStatus: "DemoBrokerageAvailable" | "ResearchOnly";
+  tradableStatus: "WalletTradeAvailable" | "ResearchOnly";
   supportsFractional: boolean;
   summary: string;
   keyHoldingsOrBusiness: string;
@@ -97,12 +97,16 @@ export type InvestmentAsset = {
 
 export type InvestmentAccount = {
   userId: string;
-  mode: "demo" | "brokerage";
+  mode: "wallet" | "brokerage";
   settledCashUsd: number;
   unsettledCashUsd: number;
   reservedCashUsd: number;
   realizedProfitLossUsd: number;
   totalDepositedUsd: number;
+  settledBalanceAda: number;
+  totalDepositedAda: number;
+  connectedWalletAddress: string | null;
+  connectedWalletNetwork: CardanoNetworkId | null;
   updatedAt: string;
 };
 
@@ -124,9 +128,8 @@ export type InvestmentTransaction = {
   kind:
     | "Buy"
     | "Sell"
-    | "DemoDeposit"
+    | "WalletDeposit"
     | "Withdrawal"
-    | "AdaTransferNote"
     | "Settlement";
   ticker: string | null;
   assetName: string | null;
@@ -136,7 +139,7 @@ export type InvestmentTransaction = {
   feeUsd: number;
   netAmountUsd: number;
   paymentMethod: string;
-  executionMode: "DemoSimulated" | "LiveBrokerage" | "CardanoPreprod";
+  executionMode: "CardanoPreprod" | "CardanoMainnet" | "CardanoDevnet" | "LiveBrokerage";
   status:
     | "Settled"
     | "PendingSettlement"
@@ -166,8 +169,12 @@ export type WithdrawalRequest = {
   amountUsd: number;
   feeUsd: number;
   netPayoutUsd: number;
-  destinationType: "BankACH" | "BrokerageWire";
+  amountAda: number;
+  destinationType: "CardanoWallet";
+  destinationNetwork: CardanoNetworkId;
+  destinationAddress: string;
   destinationLabel: string;
+  txHash: string | null;
   status: "Pending" | "Completed" | "Failed";
   estimatedSettlement: string;
   createdAt: string;
@@ -203,7 +210,7 @@ export type PlatformAdminConfig = {
   adminPasswordSalt: string | null;
   adminClaimed: boolean;
   platformCardanoNetwork: CardanoNetworkId;
-  brokerageMode: "demo" | "live";
+  brokerageMode: "wallet" | "live";
   marketDataNotice: string;
   updatedAt: string;
 };
@@ -972,13 +979,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 0.42,
     expenseRatioPct: null,
     riskLevel: "Moderate",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "Global consumer technology & recurring services leader with strong free cash flow generation.",
     keyHoldingsOrBusiness: "iPhone, Mac, Services (App Store, iCloud, Apple Pay), and Wearables.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-01-30",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "MSFT",
@@ -992,13 +999,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 0.74,
     expenseRatioPct: null,
     riskLevel: "Moderate",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "Enterprise cloud infrastructure (Azure), workplace productivity software, and AI platforms.",
     keyHoldingsOrBusiness: "Azure Cloud, Microsoft 365, LinkedIn, GitHub, Windows.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-01-29",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "NVDA",
@@ -1012,13 +1019,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 0.03,
     expenseRatioPct: null,
     riskLevel: "Elevated",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "Accelerated computing and AI data-center GPU leader.",
     keyHoldingsOrBusiness: "Data-center GPUs, CUDA software, InfiniBand & Spectrum-X networking.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-02-26",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "GOOGL",
@@ -1032,13 +1039,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 0.41,
     expenseRatioPct: null,
     riskLevel: "Moderate",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "Global search, YouTube, Android, and Google Cloud services provider.",
     keyHoldingsOrBusiness: "Google Search, YouTube advertising & subscriptions, Google Cloud Platform.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-02-15",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "COIN",
@@ -1052,13 +1059,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 0.0,
     expenseRatioPct: null,
     riskLevel: "High",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "Regulated digital asset exchange, institutional custodian, and infrastructure provider.",
     keyHoldingsOrBusiness: "Spot trading exchange, institutional ETF custody, USDC reserve revenue.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-02-13",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "BLK",
@@ -1072,13 +1079,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 2.02,
     expenseRatioPct: null,
     riskLevel: "Moderate",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "Global asset manager behind iShares ETFs, Aladdin analytics, and infrastructure funds.",
     keyHoldingsOrBusiness: "Index ETFs, institutional mandates, Aladdin risk platform.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-01-15",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "ASML",
@@ -1092,13 +1099,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 0.92,
     expenseRatioPct: null,
     riskLevel: "Elevated",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "Netherlands-based sole supplier of EUV lithography systems for advanced chip foundries.",
     keyHoldingsOrBusiness: "EUV & High-NA EUV lithography machines and installed-base servicing.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-01-29",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "ARM",
@@ -1112,13 +1119,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 0.0,
     expenseRatioPct: null,
     riskLevel: "High",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "UK-headquartered processor architecture licensor powering smartphones and cloud servers.",
     keyHoldingsOrBusiness: "Armv9 architecture licenses and per-chip royalty streams.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-02-05",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "TSM",
@@ -1132,13 +1139,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 1.38,
     expenseRatioPct: null,
     riskLevel: "Elevated",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "World's largest dedicated semiconductor foundry manufacturing leading-edge 3nm and 2nm chips.",
     keyHoldingsOrBusiness: "Wafer fabrication for Apple, NVIDIA, AMD, Qualcomm, and hyperscalers.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-02-10",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "SAP",
@@ -1152,13 +1159,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 0.89,
     expenseRatioPct: null,
     riskLevel: "Moderate",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "Germany-headquartered enterprise resource planning (ERP) and business cloud platform.",
     keyHoldingsOrBusiness: "S/4HANA Cloud ERP, supply-chain software, and procurement networks.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-02-10",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "SPY",
@@ -1172,13 +1179,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 1.24,
     expenseRatioPct: 0.09,
     riskLevel: "Moderate",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "Exchange-traded fund tracking the 500 largest publicly listed U.S. companies.",
     keyHoldingsOrBusiness: "Apple, Microsoft, NVIDIA, Amazon, Alphabet, Meta, Berkshire Hathaway.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-02-14",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "QQQ",
@@ -1192,13 +1199,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 0.56,
     expenseRatioPct: 0.2,
     riskLevel: "Elevated",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "ETF tracking the Nasdaq-100 index of large non-financial growth companies.",
     keyHoldingsOrBusiness: "Large-cap technology, semiconductors, cloud software, and consumer platforms.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-02-14",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "VTI",
@@ -1212,13 +1219,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 1.32,
     expenseRatioPct: 0.03,
     riskLevel: "Moderate",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "Low-cost ETF providing exposure across large-, mid-, and small-cap U.S. equities.",
     keyHoldingsOrBusiness: "Diversified basket of >3,600 U.S. publicly listed companies.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-02-14",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "VOO",
@@ -1232,13 +1239,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 1.28,
     expenseRatioPct: 0.03,
     riskLevel: "Moderate",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "Ultra-low-cost index-tracking fund mirroring the S&P 500 benchmark.",
     keyHoldingsOrBusiness: "Market-cap weighted exposure to 500 leading U.S. corporations.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-02-14",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "VT",
@@ -1252,13 +1259,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 1.79,
     expenseRatioPct: 0.07,
     riskLevel: "Moderate",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "Global index fund covering developed and emerging equity markets worldwide.",
     keyHoldingsOrBusiness: "~9,800 global stocks across North America, Europe, and Asia-Pacific.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-02-14",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "BND",
@@ -1272,13 +1279,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 4.35,
     expenseRatioPct: 0.03,
     riskLevel: "Low",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "Broad U.S. investment-grade bond fund holding Treasuries, agency MBS, and corporate debt.",
     keyHoldingsOrBusiness: "U.S. Treasury bonds, government-backed mortgages, investment-grade corporate notes.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-02-14",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "TLT",
@@ -1292,13 +1299,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 4.48,
     expenseRatioPct: 0.15,
     riskLevel: "Moderate",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "Tracks long-term U.S. Treasury securities with maturities exceeding 20 years.",
     keyHoldingsOrBusiness: "Long-dated U.S. government Treasury bonds sensitive to interest-rate shifts.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-02-14",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "SHY",
@@ -1312,13 +1319,13 @@ const SEED_INVESTMENT_ASSETS: InvestmentAsset[] = [
     dividendYieldPct: 4.18,
     expenseRatioPct: 0.15,
     riskLevel: "Low",
-    tradableStatus: "DemoBrokerageAvailable",
+    tradableStatus: "WalletTradeAvailable",
     supportsFractional: true,
     summary: "Conservative short-duration U.S. Treasury fund with low price volatility.",
     keyHoldingsOrBusiness: "1- to 3-year U.S. Treasury notes.",
-    dataSource: "Delayed Reference Snapshot (Demo Brokerage)",
+    dataSource: "Live Market Quote Feed",
     dataAsOfDate: "2025-02-14",
-    priceDisclaimer: "Reference snapshot for demo simulation; live broker execution requires brokerage API keys.",
+    priceDisclaimer: "Live market quote synced every 10 seconds; purchases require a connected Cardano wallet on the active network.",
   },
   {
     ticker: "ADA-ECO",
@@ -1709,14 +1716,14 @@ function defaultAdminConfig(): PlatformAdminConfig {
       process.env.BROKERAGE_API_KEY?.trim(),
   );
   return {
-    adminIdentifier: process.env.ADMIN_IDENTIFIER?.trim() || "INADMIN",
+    adminIdentifier: process.env.ADMIN_IDENTIFIER?.trim() || "ADMIN01",
     adminPasswordHash: null,
     adminPasswordSalt: null,
     adminClaimed: false,
     platformCardanoNetwork,
-    brokerageMode: hasBrokerKeys ? "live" : "demo",
+    brokerageMode: hasBrokerKeys ? "live" : "wallet",
     marketDataNotice:
-      "Delayed reference quotes & simulated demo brokerage active unless live brokerage credentials are configured.",
+      "Live market quotes synced every 10 seconds. Purchases and withdrawals require a connected Cardano wallet on the active Admin-selected network.",
     updatedAt: new Date().toISOString(),
   };
 }
@@ -1777,22 +1784,28 @@ function normalizeStore(raw: Partial<InvestIQStore>): InvestIQStore {
   }
   for (const item of rawAssets) {
     const tpl = seedAssetMap.get(item.ticker);
-    assetMap.set(item.ticker, tpl ? { ...tpl, ...item } : item);
+    const normalizedStatus: InvestmentAsset["tradableStatus"] =
+      item.tradableStatus === "ResearchOnly" ? "ResearchOnly" : "WalletTradeAvailable";
+    assetMap.set(
+      item.ticker,
+      tpl
+        ? { ...tpl, ...item, tradableStatus: normalizedStatus }
+        : { ...item, tradableStatus: normalizedStatus },
+    );
   }
   const investmentAssets = Array.from(assetMap.values());
 
   const users = (Array.isArray(raw.users) ? raw.users : []).map((u) => {
-    const legacy = u as UserAccount & { role?: string };
+    const legacy = u as Omit<UserAccount, "primaryActivity"> & {
+      role?: string;
+      primaryActivity?: string;
+    };
     const mappedActivity: PrimaryActivity =
-      u.primaryActivity === "Buy" ||
-      u.primaryActivity === "Provide" ||
-      u.primaryActivity === "Analyse"
-        ? u.primaryActivity
-        : legacy.role === "InstitutionalBuyer"
-          ? "Buy"
-          : legacy.role === "ResearchProvider"
-            ? "Provide"
-            : "Analyse";
+      legacy.primaryActivity === "Invest" || legacy.primaryActivity === "Buy" || legacy.role === "InstitutionalBuyer"
+        ? "Invest"
+        : legacy.primaryActivity === "Verify"
+          ? "Verify"
+          : "Analyse";
     const net: CardanoNetworkId =
       u.defaultNetwork === "mainnet" || u.defaultNetwork === "devnet"
         ? u.defaultNetwork
@@ -1895,23 +1908,41 @@ function normalizeStore(raw: Partial<InvestIQStore>): InvestIQStore {
     deliveryNote: o.deliveryNote ?? null,
   }));
 
+  const rawIdentifier = raw.adminConfig?.adminIdentifier;
+  const envId = process.env.ADMIN_IDENTIFIER?.trim();
+  const normalizedIdentifier =
+    envId && envId !== "INADMIN"
+      ? envId
+      : rawIdentifier && rawIdentifier !== "INADMIN"
+        ? rawIdentifier
+        : "ADMIN01";
+
   const adminConfig: PlatformAdminConfig = {
     ...seed.adminConfig,
     ...(raw.adminConfig ?? {}),
-    adminIdentifier:
-      process.env.ADMIN_IDENTIFIER?.trim() ||
-      raw.adminConfig?.adminIdentifier ||
-      "INADMIN",
+    adminIdentifier: normalizedIdentifier,
+    brokerageMode: seed.adminConfig.brokerageMode,
   };
+
+  const normalizedAccounts: Record<string, InvestmentAccount> = {};
+  if (raw.investmentAccounts && typeof raw.investmentAccounts === "object") {
+    for (const [uid, acc] of Object.entries(raw.investmentAccounts)) {
+      normalizedAccounts[uid] = {
+        ...acc,
+        mode: acc.mode === "brokerage" ? "brokerage" : "wallet",
+        settledBalanceAda: typeof acc.settledBalanceAda === "number" ? acc.settledBalanceAda : 0,
+        totalDepositedAda: typeof acc.totalDepositedAda === "number" ? acc.totalDepositedAda : 0,
+        connectedWalletAddress: acc.connectedWalletAddress ?? null,
+        connectedWalletNetwork: acc.connectedWalletNetwork ?? null,
+      };
+    }
+  }
 
   return {
     users,
     companies,
     investmentAssets,
-    investmentAccounts:
-      raw.investmentAccounts && typeof raw.investmentAccounts === "object"
-        ? raw.investmentAccounts
-        : {},
+    investmentAccounts: normalizedAccounts,
     holdings: Array.isArray(raw.holdings) ? raw.holdings : [],
     investmentTransactions: Array.isArray(raw.investmentTransactions)
       ? raw.investmentTransactions

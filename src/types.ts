@@ -1,4 +1,4 @@
-export type PrimaryActivity = "Analyse" | "Buy" | "Provide";
+export type PrimaryActivity = "Analyse" | "Invest" | "Verify";
 export type CardanoNetworkId = "preprod" | "mainnet" | "devnet";
 
 export const RESEARCH_CATEGORIES = [
@@ -24,12 +24,8 @@ export type PageId =
   | "saved"
   | "research"
   | "assistant"
-  | "marketplace"
-  | "provider"
-  | "my-reports"
   | "report"
   | "verify-investment"
-  | "verify"
   | "wallet"
   | "transactions"
   | "notifications"
@@ -117,7 +113,7 @@ export interface InvestmentAsset {
   dividendYieldPct: number;
   expenseRatioPct: number | null;
   riskLevel: "Low" | "Moderate" | "Elevated" | "High";
-  tradableStatus: "DemoBrokerageAvailable" | "ResearchOnly";
+  tradableStatus: "WalletTradeAvailable" | "ResearchOnly";
   supportsFractional: boolean;
   summary: string;
   keyHoldingsOrBusiness: string;
@@ -128,12 +124,16 @@ export interface InvestmentAsset {
 
 export interface InvestmentAccount {
   userId: string;
-  mode: "demo" | "brokerage";
+  mode: "wallet" | "brokerage";
   settledCashUsd: number;
   unsettledCashUsd: number;
   reservedCashUsd: number;
   realizedProfitLossUsd: number;
   totalDepositedUsd: number;
+  settledBalanceAda: number;
+  totalDepositedAda: number;
+  connectedWalletAddress: string | null;
+  connectedWalletNetwork: CardanoNetworkId | null;
   updatedAt: string;
 }
 
@@ -162,9 +162,8 @@ export interface InvestmentTransaction {
   kind:
     | "Buy"
     | "Sell"
-    | "DemoDeposit"
+    | "WalletDeposit"
     | "Withdrawal"
-    | "AdaTransferNote"
     | "Settlement";
   ticker: string | null;
   assetName: string | null;
@@ -174,7 +173,7 @@ export interface InvestmentTransaction {
   feeUsd: number;
   netAmountUsd: number;
   paymentMethod: string;
-  executionMode: "DemoSimulated" | "LiveBrokerage" | "CardanoPreprod";
+  executionMode: "CardanoPreprod" | "CardanoMainnet" | "CardanoDevnet" | "LiveBrokerage";
   status:
     | "Settled"
     | "PendingSettlement"
@@ -204,17 +203,42 @@ export interface WithdrawalRequest {
   amountUsd: number;
   feeUsd: number;
   netPayoutUsd: number;
-  destinationType: "BankACH" | "BrokerageWire";
+  amountAda: number;
+  destinationType: "CardanoWallet";
+  destinationNetwork: CardanoNetworkId;
+  destinationAddress: string;
   destinationLabel: string;
+  txHash: string | null;
   status: "Pending" | "Completed" | "Failed";
   estimatedSettlement: string;
   createdAt: string;
   updatedAt: string;
 }
 
+export interface MarketDataMeta {
+  source: string;
+  asOf: string;
+  isLive: boolean;
+  liveTickerCount: number;
+  totalTickerCount: number;
+}
+
+export interface LiveQuoteRow {
+  ticker: string;
+  symbol: string;
+  priceUsd: number;
+  changePct24h: number;
+  source: string;
+  updatedAt: string;
+  isLive: boolean;
+}
+
 export interface PortfolioOverviewPayload {
+  activePlatformNetwork: CardanoNetworkId;
+  adaUsdPrice: number;
+  marketData: MarketDataMeta;
   brokerageStatus: {
-    mode: "demo" | "live";
+    mode: "wallet" | "live";
     label: string;
     notice: string;
     supportsFractional: boolean;
@@ -226,6 +250,7 @@ export interface PortfolioOverviewPayload {
     totalHoldingsValueUsd: number;
     totalCostBasisUsd: number;
     availableCashUsd: number;
+    availableAda: number;
     unsettledCashUsd: number;
     reservedCashUsd: number;
     unrealizedProfitLossUsd: number;
@@ -298,64 +323,6 @@ export interface ResearchReport {
   registryAddress: string | null;
 }
 
-export interface MarketplaceListing {
-  id: string;
-  reportId: string;
-  ticker: string;
-  companyName: string;
-  category: ResearchCategory;
-  title: string;
-  providerId: string;
-  providerName: string;
-  providerAddress: string;
-  providerCredentialHex: string;
-  priceAda: number;
-  priceLovelace: string;
-  reportSha256Hex: string;
-  summary: string;
-  whatItInvestigates: string;
-  questionsAnswered: string[];
-  sourcesUsed: string[];
-  deliverables: string[];
-  coveragePeriod: string;
-  publishedAt: string;
-  deliveryTerms: string;
-  deliveryWindowHours: number;
-  published: boolean;
-  featured: boolean;
-  commitmentStatus: "Prepared" | "Anchored" | "Revoked";
-  cardanoTxHash: string | null;
-}
-
-export interface EscrowOrder {
-  id: string;
-  listingId: string;
-  listingTitle: string;
-  ticker: string;
-  buyerId: string;
-  buyerName: string;
-  buyerAddress: string;
-  buyerCredentialHex: string;
-  providerId: string;
-  providerName: string;
-  providerAddress: string;
-  providerCredentialHex: string;
-  priceAda: number;
-  priceLovelace: string;
-  reportSha256Hex: string;
-  escrowAddress: string;
-  network: CardanoNetworkId;
-  expiryPosix: number;
-  state: "Locked" | "Delivered" | "Released" | "Refunded";
-  deliveryProofHash: string | null;
-  deliveryNote: string | null;
-  lockTxHash: string | null;
-  deliveryTxHash: string | null;
-  settlementTxHash: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface LedgerTx {
   id: string;
   kind:
@@ -425,9 +392,12 @@ export interface CardanoInfraStatus {
 export interface WalletConnection {
   providerKey: string;
   providerName: string;
+  icon?: string;
+  apiVersion?: string;
   networkId: number | null;
   address: string;
   lovelaceHex?: string;
+  adaBalance?: number | null;
 }
 
 export interface AdminUserSummary {
@@ -440,6 +410,9 @@ export interface AdminUserSummary {
   riskTolerance: "Conservative" | "Balanced" | "Growth";
   createdAt: string;
   settledCashUsd: number;
+  settledBalanceAda: number;
+  connectedWalletAddress: string | null;
+  connectedWalletNetwork: CardanoNetworkId | null;
   unsettledCashUsd: number;
   holdingsCount: number;
   holdingsValueUsd: number;
@@ -477,13 +450,23 @@ export interface AdminOverviewData {
   };
   platformConfig: {
     platformCardanoNetwork: CardanoNetworkId;
-    brokerageMode: "demo" | "live";
+    brokerageMode: "wallet" | "live";
     liveBrokerageConfigured: boolean;
     marketDataNotice: string;
     geminiConfigured: boolean;
     updatedAt: string;
   };
   cardanoStatus: CardanoInfraStatus;
+  marketData: {
+    adaUsdPrice: number;
+    adaChangePct24h: number;
+    source: string;
+    asOf: string;
+    isLive: boolean;
+    liveTickerCount: number;
+    totalTickerCount: number;
+    quotes: LiveQuoteRow[];
+  };
   assetBreakdown: {
     ticker: string;
     name: string;
@@ -494,4 +477,6 @@ export interface AdminOverviewData {
   recentTransactions: InvestmentTransaction[];
   recentWithdrawals: WithdrawalRequest[];
   recentScamChecks: ScamVerificationReport[];
+  reports: ResearchReport[];
+  ledgerTransactions: LedgerTx[];
 }

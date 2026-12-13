@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { ShieldAlert, ShieldCheck, ShieldQuestion, ExternalLink, FileCheck2 } from "lucide-react";
+import { ShieldAlert, ShieldCheck, ShieldQuestion, ExternalLink } from "lucide-react";
 import { apiRequest } from "../api";
-import type { PageId, ScamVerificationReport, VerificationStatusText } from "../types";
+import type { ScamVerificationReport, VerificationStatusText } from "../types";
 
 function getStatusBadgeStyle(status: VerificationStatusText) {
   switch (status) {
@@ -38,10 +38,8 @@ function getStatusBadgeStyle(status: VerificationStatusText) {
 
 export function VerifyInvestmentPage({
   token,
-  onNavigate,
 }: {
   token: string | null;
-  onNavigate: (page: PageId) => void;
 }) {
   const [url, setUrl] = useState("");
   const [context, setContext] = useState("");
@@ -100,27 +98,16 @@ export function VerifyInvestmentPage({
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F5F5F5]">
-            Verify Investment Link &amp; Check for Warning Signs
-          </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-[#A7A7A7] max-w-2xl">
-            Paste an unknown investment website, broker URL, or promotion link.
-            InvestIQ safely inspects public website details, checks domain
-            consistency and regulatory claims, and highlights red flags without
-            clicking risky links on your device.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => onNavigate("verify")}
-          className="inline-flex items-center gap-2 rounded-md border border-slate-300 dark:border-[#8C6A22]/60 bg-white dark:bg-[#171717] px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-[#E8CD82] hover:bg-slate-50 dark:hover:bg-[#111111]"
-        >
-          <FileCheck2 className="h-3.5 w-3.5" />
-          Research Report SHA-256 Verifier
-        </button>
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F5F5F5]">
+          Verify Investment Link &amp; Check for Warning Signs
+        </h1>
+        <p className="mt-1 text-sm text-slate-600 dark:text-[#A7A7A7] max-w-2xl">
+          Paste an unknown investment website, broker URL, or promotion link.
+          InvestIQ safely inspects public website details, checks domain
+          consistency and regulatory claims, and highlights red flags without
+          clicking risky links on your device.
+        </p>
       </div>
 
       {/* Submission Form */}

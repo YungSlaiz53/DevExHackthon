@@ -10,6 +10,8 @@ import { getCardanoStatus, parseCardanoNetwork } from "./cardano.js";
 import { hasLiveBrokerageCredentials } from "./brokerage.js";
 import { type CardanoNetworkId, getStore, saveStore } from "./store.js";
 
+import { getLiveMarketSnapshot, syncLiveMarketQuotes } from "./marketData.js";
+
 const EPHEMERAL_ADMIN_SECRET = randomBytes(32).toString("hex");
 
 function getAdminSigningSecret(): string {
@@ -21,7 +23,8 @@ function getAdminSigningSecret(): string {
 }
 
 export function getExpectedAdminIdentifier(): string {
-  return process.env.ADMIN_IDENTIFIER?.trim() || "INADMIN";
+  const envId = process.env.ADMIN_IDENTIFIER?.trim();
+  return !envId || envId === "INADMIN" ? "ADMIN01" : envId;
 }
 
 // Rate limit & temporary lockout tracker (in-memory per IP+identifier)
@@ -292,11 +295,13 @@ export function rotateAdminPassword(input: {
 }
 
 export async function buildAdminOverview() {
+  await syncLiveMarketQuotes();
   const store = getStore();
   const assetMap = new Map(store.investmentAssets.map((a) => [a.ticker, a]));
   const cardanoStatus = await getCardanoStatus(
     store.adminConfig.platformCardanoNetwork,
   );
+  const marketSnapshot = getLiveMarketSnapshot();
 
   const now = Date.now();
   const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
@@ -402,12 +407,24 @@ export async function buildAdminOverview() {
       updatedAt: store.adminConfig.updatedAt,
     },
     cardanoStatus,
+    marketData: {
+      adaUsdPrice: marketSnapshot.adaUsdPrice,
+      adaChangePct24h: marketSnapshot.adaChangePct24h,
+      source: marketSnapshot.source,
+      asOf: marketSnapshot.asOf,
+      isLive: marketSnapshot.isLive,
+      liveTickerCount: marketSnapshot.liveTickerCount,
+      totalTickerCount: marketSnapshot.totalTickerCount,
+      quotes: Object.values(marketSnapshot.quotes),
+    },
     assetBreakdown: Array.from(assetBreakdownMap.values()).sort(
       (a, b) => b.totalValueUsd - a.totalValueUsd,
     ),
-    recentTransactions: store.investmentTransactions.slice(0, 20),
-    recentWithdrawals: store.withdrawals.slice(0, 15),
-    recentScamChecks: store.scamChecks.slice(0, 15),
+    recentTransactions: store.investmentTransactions.slice(0, 25),
+    recentWithdrawals: store.withdrawals.slice(0, 20),
+    recentScamChecks: store.scamChecks.slice(0, 20),
+    reports: store.reports.slice(0, 30),
+    ledgerTransactions: store.transactions.slice(0, 30),
   };
 }
 
@@ -455,6 +472,9 @@ export function buildAdminUsersList(query = "") {
         riskTolerance: u.riskTolerance,
         createdAt: u.createdAt,
         settledCashUsd: account?.settledCashUsd ?? 0,
+        settledBalanceAda: account?.settledBalanceAda ?? 0,
+        connectedWalletAddress: account?.connectedWalletAddress ?? null,
+        connectedWalletNetwork: account?.connectedWalletNetwork ?? null,
         unsettledCashUsd: account?.unsettledCashUsd ?? 0,
         holdingsCount: userHoldings.length,
         holdingsValueUsd: Number(

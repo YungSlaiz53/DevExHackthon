@@ -4,7 +4,6 @@ import {
   Bookmark,
   Briefcase,
   Compass,
-  FileText,
   History,
   LayoutDashboard,
   Menu,
@@ -12,9 +11,7 @@ import {
   Search,
   Settings,
   ShieldAlert,
-  ShoppingBag,
   Sun,
-  Upload,
   Wallet,
   X,
 } from "lucide-react";
@@ -25,26 +22,22 @@ import type {
   WalletConnection,
 } from "../types";
 
-// Exact 13-item navigation requested for regular users (Admin dashboard is strictly separate)
 const NAV_ITEMS: {
   id: PageId;
   label: string;
-  section: "Workspace" | "Investments" | "Research & Ledger" | "Account";
+  section: "Workspace" | "Investments" | "Verification" | "Account";
   icon: typeof LayoutDashboard;
 }[] = [
   { id: "dashboard", label: "Overview", section: "Workspace", icon: LayoutDashboard },
   { id: "discover", label: "Analyse Companies", section: "Workspace", icon: Search },
+  { id: "saved", label: "Saved Companies", section: "Workspace", icon: Bookmark },
   { id: "investments", label: "Discover Investments", section: "Investments", icon: Compass },
   { id: "portfolio", label: "My Investments", section: "Investments", icon: Briefcase },
-  { id: "marketplace", label: "Buy Research", section: "Research & Ledger", icon: ShoppingBag },
-  { id: "provider", label: "Provide Research", section: "Research & Ledger", icon: Upload },
-  { id: "my-reports", label: "My Reports", section: "Research & Ledger", icon: FileText },
-  { id: "verify-investment", label: "Verify an Investment", section: "Research & Ledger", icon: ShieldAlert },
-  { id: "saved", label: "Saved Companies", section: "Workspace", icon: Bookmark },
+  { id: "verify-investment", label: "Verify an Investment", section: "Verification", icon: ShieldAlert },
   { id: "wallet", label: "Wallet", section: "Account", icon: Wallet },
   { id: "transactions", label: "Transactions", section: "Account", icon: History },
-  { id: "notifications", label: "Messages / Notifications", section: "Account", icon: Bell },
-  { id: "settings", label: "Profile and Settings", section: "Account", icon: Settings },
+  { id: "notifications", label: "Notifications", section: "Account", icon: Bell },
+  { id: "settings", label: "Profile & Settings", section: "Account", icon: Settings },
 ];
 
 const SECONDARY_LABELS: Partial<Record<PageId, string>> = {
@@ -52,7 +45,6 @@ const SECONDARY_LABELS: Partial<Record<PageId, string>> = {
   assistant: "AI Investment Analyst",
   "asset-detail": "Investment Details",
   report: "Report Details",
-  verify: "Document Verification",
 };
 
 export function WorkspaceShell({
@@ -86,12 +78,12 @@ export function WorkspaceShell({
     "InvestIQ";
 
   const sections: Array<
-    "Workspace" | "Investments" | "Research & Ledger" | "Account"
-  > = ["Workspace", "Investments", "Research & Ledger", "Account"];
+    "Workspace" | "Investments" | "Verification" | "Account"
+  > = ["Workspace", "Investments", "Verification", "Account"];
 
   const networkText =
     network === "mainnet"
-      ? "MAINNET (Read-only)"
+      ? "MAINNET"
       : network === "devnet"
         ? "YACI DEVKIT"
         : "PREPROD";
@@ -100,13 +92,13 @@ export function WorkspaceShell({
     if (activePage === itemId) return true;
     if (
       itemId === "discover" &&
-      (activePage === "research" || activePage === "assistant")
+      (activePage === "research" ||
+        activePage === "assistant" ||
+        activePage === "report")
     ) {
       return true;
     }
     if (itemId === "investments" && activePage === "asset-detail") return true;
-    if (itemId === "my-reports" && activePage === "report") return true;
-    if (itemId === "verify-investment" && activePage === "verify") return true;
     return false;
   };
 
@@ -172,12 +164,13 @@ export function WorkspaceShell({
 
         <div className="border-t border-slate-200 dark:border-[#8C6A22]/35 px-5 py-4 text-xs text-slate-500 dark:text-[#A7A7A7] space-y-1">
           <div className="font-medium text-slate-800 dark:text-[#F5F5F5]">
-            Platform Network: <span className="font-mono dark:text-[#E8CD82]">{networkText}</span>
+            Platform Network:{" "}
+            <span className="font-mono dark:text-[#E8CD82]">{networkText}</span>
           </div>
           <div className="truncate font-mono text-[11px]">
             Wallet:{" "}
             {wallet
-              ? `${wallet.address.slice(0, 14)}…`
+              ? `${wallet.providerName} · ${wallet.address.slice(0, 12)}…`
               : "Not connected"}
           </div>
         </div>
@@ -250,8 +243,8 @@ export function WorkspaceShell({
               className="hidden rounded-md border border-slate-200 dark:border-[#8C6A22]/50 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-[#E8CD82] hover:bg-slate-50 dark:hover:bg-[#171717] sm:inline-flex whitespace-nowrap shrink-0"
             >
               {wallet
-                ? `${network.toUpperCase()} · ${wallet.address.slice(0, 10)}…`
-                : `Network: ${network.toUpperCase()}`}
+                ? `${network.toUpperCase()} · ${wallet.providerName} · ${wallet.address.slice(0, 10)}…`
+                : `Connect Wallet (${network.toUpperCase()})`}
             </button>
 
             {user ? (

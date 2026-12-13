@@ -10,26 +10,21 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { DiscoveryPage } from "./pages/DiscoveryPage";
 import { InvestmentsDiscoveryPage } from "./pages/InvestmentsDiscoveryPage";
 import { LandingPage } from "./pages/LandingPage";
-import { MarketplacePage } from "./pages/MarketplacePage";
 import { MyInvestmentsPage } from "./pages/MyInvestmentsPage";
-import { MyReportsPage } from "./pages/MyReportsPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
-import { ProviderPage } from "./pages/ProviderPage";
 import { ReportViewerPage } from "./pages/ReportViewerPage";
 import { SavedCompaniesPage } from "./pages/SavedCompaniesPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { TransactionsPage } from "./pages/TransactionsPage";
-import { VerificationCentrePage } from "./pages/VerificationCentrePage";
 import { VerifyInvestmentPage } from "./pages/VerifyInvestmentPage";
 import { WalletPage } from "./pages/WalletPage";
 import type {
   CardanoInfraStatus,
   CardanoNetworkId,
   Company,
-  EscrowOrder,
   InvestmentAsset,
   LedgerTx,
-  MarketplaceListing,
+  MarketDataMeta,
   PageId,
   PortfolioOverviewPayload,
   ResearchReport,
@@ -77,14 +72,13 @@ export function App() {
   const [investmentAssets, setInvestmentAssets] = useState<InvestmentAsset[]>(
     [],
   );
+  const [adaUsdPrice, setAdaUsdPrice] = useState<number>(0.45);
+  const [marketMeta, setMarketMeta] = useState<MarketDataMeta | null>(null);
   const [portfolio, setPortfolio] = useState<PortfolioOverviewPayload | null>(
     null,
   );
   const [reports, setReports] = useState<ResearchReport[]>([]);
   const [recentReportIds, setRecentReportIds] = useState<string[]>([]);
-  const [listings, setListings] = useState<MarketplaceListing[]>([]);
-  const [orders, setOrders] = useState<EscrowOrder[]>([]);
-  const [providerOrders, setProviderOrders] = useState<EscrowOrder[]>([]);
   const [transactions, setTransactions] = useState<LedgerTx[]>([]);
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
   const [watchlistTickers, setWatchlistTickers] = useState<string[]>([]);
@@ -130,27 +124,29 @@ export function App() {
     }
   }, []);
 
-  const loadPublicData = useCallback(async (authToken?: string | null) => {
+  const loadPublicData = useCallback(async () => {
     try {
-      const [compRes, assetRes, repRes, listRes, cardRes] = await Promise.all([
+      const [compRes, assetRes, repRes, cardRes] = await Promise.all([
         apiRequest<{ companies: Company[] }>("/api/companies"),
-        apiRequest<{ assets: InvestmentAsset[] }>("/api/investments/catalogue"),
+        apiRequest<{
+          assets: InvestmentAsset[];
+          adaUsdPrice: number;
+          platformNetwork: CardanoNetworkId;
+          marketData: MarketDataMeta;
+        }>("/api/investments/catalogue"),
         apiRequest<{ reports: ResearchReport[] }>("/api/reports"),
-        apiRequest<{ listings: MarketplaceListing[] }>(
-          "/api/marketplace/listings",
-          authToken ? { token: authToken } : undefined,
-        ),
         apiRequest<CardanoInfraStatus>("/api/cardano/status"),
       ]);
       setCompanies(compRes.companies);
       setInvestmentAssets(assetRes.assets);
+      setAdaUsdPrice(assetRes.adaUsdPrice);
+      setMarketMeta(assetRes.marketData);
       setReports(repRes.reports);
       if (repRes.reports[0]) {
         setSelectedReportId((prev) => prev || repRes.reports[0].id);
       }
-      setListings(listRes.listings);
       setCardanoStatus(cardRes);
-      setActiveNetwork(cardRes.network);
+      setActiveNetwork(assetRes.platformNetwork || cardRes.network);
     } catch {
       // Initial load errors surface on interaction
     }
@@ -158,29 +154,13 @@ export function App() {
 
   const loadPrivateData = useCallback(async (authToken: string) => {
     try {
-      const [
-        portRes,
-        wlRes,
-        ordRes,
-        provRes,
-        txRes,
-        ntfRes,
-        recRes,
-        listRes,
-      ] = await Promise.all([
+      const [portRes, wlRes, txRes, ntfRes, recRes] = await Promise.all([
         apiRequest<PortfolioOverviewPayload>("/api/investments/portfolio", {
           token: authToken,
         }),
         apiRequest<{ tickers: string[] }>("/api/watchlist", {
           token: authToken,
         }),
-        apiRequest<{ orders: EscrowOrder[] }>("/api/marketplace/orders", {
-          token: authToken,
-        }),
-        apiRequest<{ orders: EscrowOrder[] }>(
-          "/api/marketplace/provider/orders",
-          { token: authToken },
-        ),
         apiRequest<{ transactions: LedgerTx[] }>("/api/transactions", {
           token: authToken,
         }),
@@ -191,27 +171,60 @@ export function App() {
         apiRequest<{ reportIds: string[] }>("/api/recent-reports", {
           token: authToken,
         }),
-        apiRequest<{ listings: MarketplaceListing[] }>(
-          "/api/marketplace/listings",
-          { token: authToken },
-        ),
       ]);
       setPortfolio(portRes);
+      setAdaUsdPrice(portRes.adaUsdPrice);
+      setMarketMeta(portRes.marketData);
+      setActiveNetwork(portRes.activePlatformNetwork);
       setWatchlistTickers(wlRes.tickers);
-      setOrders(ordRes.orders);
-      setProviderOrders(provRes.orders);
       setTransactions(txRes.transactions);
       setNotifications(ntfRes.notifications);
       setRecentReportIds(recRes.reportIds);
-      setListings(listRes.listings);
     } catch {
       // Auth token expired or invalid
     }
   }, []);
 
   useEffect(() => {
-    void loadPublicData(token);
+    void loadPublicData();
   }, [loadPublicData]);
+
+  // Synchronize live stock/ETF/bond quotes and live portfolio ROI% every 10 seconds
+  useEffect(() => {
+    if (isAdminRoute) return;
+    const syncQuotes = async () => {
+      try {
+        const [catRes, compRes] = await Promise.all([
+          apiRequest<{
+            assets: InvestmentAsset[];
+            adaUsdPrice: number;
+            platformNetwork: CardanoNetworkId;
+            marketData: MarketDataMeta;
+          }>("/api/investments/catalogue"),
+          apiRequest<{ companies: Company[] }>("/api/companies"),
+        ]);
+        setInvestmentAssets(catRes.assets);
+        setCompanies(compRes.companies);
+        setAdaUsdPrice(catRes.adaUsdPrice);
+        setMarketMeta(catRes.marketData);
+        setActiveNetwork(catRes.platformNetwork);
+
+        if (token) {
+          const portRes = await apiRequest<PortfolioOverviewPayload>(
+            "/api/investments/portfolio",
+            { token },
+          );
+          setPortfolio(portRes);
+        }
+      } catch {
+        // Silent background refresh
+      }
+    };
+    const intervalId = window.setInterval(() => {
+      void syncQuotes();
+    }, 10_000);
+    return () => window.clearInterval(intervalId);
+  }, [isAdminRoute, token]);
 
   const handlePlatformNetworkSynced = useCallback(
     (nextNetwork: CardanoNetworkId) => {
@@ -223,8 +236,11 @@ export function App() {
         if (nextNetwork !== "mainnet" && prev.networkId === 1) return null;
         return prev;
       });
+      if (token) {
+        void loadPrivateData(token);
+      }
     },
-    [loadCardanoStatus],
+    [loadCardanoStatus, loadPrivateData, token],
   );
 
   const navigate = (nextPage: PageId) => {
@@ -247,8 +263,6 @@ export function App() {
     setToken(null);
     setPortfolio(null);
     setWatchlistTickers([]);
-    setOrders([]);
-    setProviderOrders([]);
     setTransactions([]);
     setNotifications([]);
     setRecentReportIds([]);
@@ -352,13 +366,12 @@ export function App() {
           watchlistTickers={watchlistTickers}
           reports={reports}
           recentReportIds={recentReportIds}
-          listings={listings}
-          orders={orders}
           transactions={transactions}
           notifications={notifications}
           portfolio={portfolio}
           wallet={wallet}
           activeNetwork={activeNetwork}
+          adaUsdPrice={adaUsdPrice}
           onSelectCompany={handleSelectCompany}
           onSelectReport={handleSelectReport}
           onNavigate={navigate}
@@ -368,6 +381,10 @@ export function App() {
       {page === "investments" && (
         <InvestmentsDiscoveryPage
           assets={investmentAssets}
+          marketMeta={marketMeta}
+          adaUsdPrice={adaUsdPrice}
+          activeNetwork={activeNetwork}
+          wallet={wallet}
           onSelectAsset={handleSelectAsset}
           onNavigate={navigate}
         />
@@ -375,11 +392,16 @@ export function App() {
 
       {page === "asset-detail" && activeAsset && (
         <AssetDetailPage
+          key={activeAsset.ticker}
           asset={activeAsset}
           hasCompanyProfile={companies.some(
             (c) => c.ticker === activeAsset.ticker,
           )}
           portfolio={portfolio}
+          wallet={wallet}
+          activeNetwork={activeNetwork}
+          adaUsdPrice={adaUsdPrice}
+          marketMeta={marketMeta}
           token={token}
           onPortfolioUpdated={setPortfolio}
           onOpenCompanyResearch={(ticker) => {
@@ -397,6 +419,10 @@ export function App() {
       {page === "portfolio" && (
         <MyInvestmentsPage
           portfolio={portfolio}
+          wallet={wallet}
+          activeNetwork={activeNetwork}
+          adaUsdPrice={adaUsdPrice}
+          marketMeta={marketMeta}
           token={token}
           onPortfolioUpdated={setPortfolio}
           onSelectAsset={handleSelectAsset}
@@ -425,22 +451,16 @@ export function App() {
 
       {page === "research" && activeCompany && (
         <CompanyResearchPage
+          key={activeCompany.ticker}
           company={activeCompany}
           reports={reports.filter((r) => r.ticker === activeCompany.ticker)}
           isSaved={watchlistTickers.includes(activeCompany.ticker)}
-          token={token}
           onToggleWatchlist={handleToggleWatchlist}
-          onReportCreated={(rep) => {
-            setReports((prev) => [rep, ...prev]);
-            setSelectedReportId(rep.id);
-            refreshPrivate();
-          }}
           onSelectReport={handleSelectReport}
           onOpenAssistant={(ticker) => {
             setSelectedTicker(ticker);
             navigate("assistant");
           }}
-          onNavigate={navigate}
         />
       )}
 
@@ -461,95 +481,25 @@ export function App() {
         />
       )}
 
-      {page === "my-reports" && (
-        <MyReportsPage
-          user={user}
-          reports={reports}
-          recentReportIds={recentReportIds}
-          orders={orders}
-          onSelectReport={handleSelectReport}
-          onNavigate={navigate}
-        />
-      )}
-
       {page === "report" && (
         <ReportViewerPage
           reports={reports}
-          listings={listings}
           selectedReportId={selectedReportId}
-          token={token}
-          wallet={wallet}
-          activeNetwork={activeNetwork}
           cardanoStatus={cardanoStatus}
           onSelectReport={setSelectedReportId}
-          onReportUpdated={(updated) => {
-            setReports((prev) =>
-              prev.map((r) => (r.id === updated.id ? updated : r)),
-            );
-          }}
-          onOrderCreated={refreshPrivate}
-          onTransactionRecorded={refreshPrivate}
           onNavigate={navigate}
         />
       )}
 
       {page === "verify-investment" && (
-        <VerifyInvestmentPage token={token} onNavigate={navigate} />
-      )}
-
-      {page === "verify" && (
-        <VerificationCentrePage
-          reports={reports}
-          cardanoStatus={cardanoStatus}
-          onSelectReport={handleSelectReport}
-        />
-      )}
-
-      {page === "marketplace" && (
-        <MarketplacePage
-          listings={listings}
-          orders={orders}
-          token={token}
-          wallet={wallet}
-          activeNetwork={activeNetwork}
-          cardanoStatus={cardanoStatus}
-          onOrdersChanged={refreshPrivate}
-          onSelectReport={handleSelectReport}
-          onNavigate={navigate}
-        />
-      )}
-
-      {page === "provider" && (
-        <ProviderPage
-          user={user}
-          token={token}
-          companies={companies}
-          listings={listings}
-          providerOrders={providerOrders}
-          transactions={transactions}
-          wallet={wallet}
-          activeNetwork={activeNetwork}
-          onListingCreated={(newListing, newReport) => {
-            setListings((prev) => [newListing, ...prev]);
-            setReports((prev) => [newReport, ...prev]);
-            refreshPrivate();
-          }}
-          onListingToggled={(updated) => {
-            setListings((prev) =>
-              prev.map((l) => (l.id === updated.id ? updated : l)),
-            );
-          }}
-          onOrderUpdated={refreshPrivate}
-          onSelectReport={handleSelectReport}
-          onNavigate={navigate}
-        />
+        <VerifyInvestmentPage token={token} />
       )}
 
       {page === "wallet" && (
         <WalletPage
           wallet={wallet}
           network={activeNetwork}
-          cardanoStatus={cardanoStatus}
+          adaUsdPrice={adaUsdPrice}
           portfolio={portfolio}
           token={token}
           onPortfolioUpdated={setPortfolio}

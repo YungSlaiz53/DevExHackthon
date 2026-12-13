@@ -182,7 +182,7 @@ export function registerAccount(input: {
   }
 
   const activity: PrimaryActivity =
-    input.primaryActivity === "Buy" || input.primaryActivity === "Provide"
+    input.primaryActivity === "Invest" || input.primaryActivity === "Verify"
       ? input.primaryActivity
       : "Analyse";
 
@@ -196,7 +196,7 @@ export function registerAccount(input: {
     primaryActivity: activity,
     passwordHash: hash,
     passwordSalt: salt,
-    defaultNetwork: "preprod",
+    defaultNetwork: store.adminConfig.platformCardanoNetwork,
     riskTolerance: "Balanced",
     createdAt: new Date().toISOString(),
   };
@@ -208,7 +208,7 @@ export function registerAccount(input: {
     userId: user.id,
     title: "Welcome to InvestIQ",
     message:
-      "Your account is ready. You can analyse companies, buy research with Preprod ADA escrow, or publish your own reports at any time.",
+      "Your account starts at $0.00. Connect any Cardano CIP-30 wallet on the active network to deposit ADA, track live market ROI every 10s, and withdraw back to your wallet.",
     category: "Account",
   });
   saveStore(store);

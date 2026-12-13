@@ -53,11 +53,11 @@ export function TransactionsPage({
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F5F5F5]">
-          Transactions &amp; Activity Ledger
+          Transactions &amp; Wallet Activity
         </h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-[#A7A7A7]">
-          Audit log of investment orders, cash settlements, withdrawals, report
-          commitments, and live lookups on{" "}
+          Audit log of wallet deposits, investment buys &amp; sells, withdrawals
+          back to your connected network wallet, and live on-chain lookups on{" "}
           <span className="font-mono font-semibold text-slate-900 dark:text-[#D4AF37]">
             {activeNetwork.toUpperCase()}
           </span>
@@ -75,8 +75,7 @@ export function TransactionsPage({
             Live Cardano Transaction Lookup ({activeNetwork.toUpperCase()})
           </h2>
           <p className="text-xs text-slate-500 dark:text-[#A7A7A7]">
-            Queries server-side Demeter Preprod Blockfrost or Yaci DevKit
-            strictly for the active network.
+            Inspect any confirmed Cardano transaction hash on {activeNetwork.toUpperCase()}.
           </p>
         </div>
 
@@ -135,19 +134,21 @@ export function TransactionsPage({
                   : "border border-slate-300 dark:border-[#8C6A22]/45 bg-white dark:bg-[#171717] text-slate-700 dark:text-[#A7A7A7]"
               }`}
             >
-              Investments &amp; Cash ({investmentTxs.length})
+              Wallet &amp; Investments ({investmentTxs.length})
             </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("cardano")}
-              className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                activeTab === "cardano"
-                  ? "bg-slate-900 dark:bg-[#D4AF37] text-white dark:text-[#080808]"
-                  : "border border-slate-300 dark:border-[#8C6A22]/45 bg-white dark:bg-[#171717] text-slate-700 dark:text-[#A7A7A7]"
-              }`}
-            >
-              Cardano Research &amp; Escrow ({transactions.length})
-            </button>
+            {transactions.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setActiveTab("cardano")}
+                className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  activeTab === "cardano"
+                    ? "bg-slate-900 dark:bg-[#D4AF37] text-white dark:text-[#080808]"
+                    : "border border-slate-300 dark:border-[#8C6A22]/45 bg-white dark:bg-[#171717] text-slate-700 dark:text-[#A7A7A7]"
+                }`}
+              >
+                Research Commitments ({transactions.length})
+              </button>
+            )}
           </div>
         </div>
 
@@ -158,8 +159,7 @@ export function TransactionsPage({
         ) : activeTab === "investments" ? (
           investmentTxs.length === 0 ? (
             <div className="rounded-xl border border-slate-200 dark:border-[#8C6A22]/40 bg-white dark:bg-[#171717] p-6 text-sm text-slate-600 dark:text-[#A7A7A7]">
-              No investment purchases, sales, deposits, or withdrawals recorded
-              yet. Visit Discover Investments or My Investments to start.
+              No wallet deposits, purchases, sales, or withdrawals recorded yet.
             </div>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-[#8C6A22]/40 bg-white dark:bg-[#171717]">
@@ -168,8 +168,8 @@ export function TransactionsPage({
                   <tr>
                     <th className="px-4 py-3">Timestamp</th>
                     <th className="px-4 py-3">Type</th>
-                    <th className="px-4 py-3">Asset / Reference</th>
-                    <th className="px-4 py-3">Mode</th>
+                    <th className="px-4 py-3">Asset / Details</th>
+                    <th className="px-4 py-3">Network / Mode</th>
                     <th className="px-4 py-3 text-right">Amount</th>
                     <th className="px-4 py-3">Status</th>
                   </tr>
@@ -209,10 +209,6 @@ export function TransactionsPage({
               </table>
             </div>
           )
-        ) : transactions.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 dark:border-[#8C6A22]/40 bg-white dark:bg-[#171717] p-6 text-sm text-slate-600 dark:text-[#A7A7A7]">
-            No Cardano research commitment or escrow transactions recorded yet.
-          </div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-[#8C6A22]/40 bg-white dark:bg-[#171717]">
             <table className="w-full text-left text-sm">
@@ -222,7 +218,6 @@ export function TransactionsPage({
                   <th className="px-4 py-3">Action</th>
                   <th className="px-4 py-3">Summary</th>
                   <th className="px-4 py-3">Network</th>
-                  <th className="px-4 py-3 text-right">Amount</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Tx / Digest</th>
                 </tr>
@@ -244,9 +239,6 @@ export function TransactionsPage({
                     </td>
                     <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-[#A7A7A7]">
                       {tx.network.toUpperCase()}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-slate-900 dark:text-[#D4AF37]">
-                      {tx.amountAda > 0 ? `${tx.amountAda} ADA` : "—"}
                     </td>
                     <td className="px-4 py-3 text-xs font-medium text-slate-800 dark:text-[#F5F5F5]">
                       {tx.status}

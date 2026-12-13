@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BarChart3, ShoppingBag, Upload, X } from "lucide-react";
+import { BarChart3, ShieldAlert, TrendingUp, X } from "lucide-react";
 import { apiRequest } from "../api";
 import type { PageId, PrimaryActivity, UserAccount } from "../types";
 
@@ -13,26 +13,26 @@ const ACTIVITY_CARDS: {
   {
     id: "Analyse",
     title: "Analyse",
-    subtitle: "Understand companies & investments",
+    subtitle: "Understand companies & disclosures",
     description:
-      "Research companies, understand financial reports in plain English, compare stocks, ETFs, and funds, and generate verifiable reports.",
+      "Research companies, understand financial reports in plain English, compare stocks, ETFs, and funds, and ask the AI Analyst.",
     icon: BarChart3,
   },
   {
-    id: "Buy",
-    title: "Buy",
-    subtitle: "Explore investments & research",
+    id: "Invest",
+    title: "Invest",
+    subtitle: "Wallet-funded investing & live ROI",
     description:
-      "Track investments in your portfolio dashboard and purchase independent analyst reports through transparent Cardano escrow.",
-    icon: ShoppingBag,
+      "Connect your Cardano CIP-30 wallet, fund positions on the active network, track live 10-second stock ROI, and withdraw back to your wallet.",
+    icon: TrendingUp,
   },
   {
-    id: "Provide",
-    title: "Provide",
-    subtitle: "Publish research & earn ADA",
+    id: "Verify",
+    title: "Verify",
+    subtitle: "Inspect unfamiliar investment links",
     description:
-      "Publish company research dossiers, set your ADA price, submit delivery proofs, and track escrow payouts.",
-    icon: Upload,
+      "Check investment websites, promotional offers, and broker claims for impersonation or scam warning signs before risking funds.",
+    icon: ShieldAlert,
   },
 ];
 
@@ -97,7 +97,6 @@ export function AuthPage({
           },
         );
         onAuthSuccess(res.user, res.token);
-        onNavigate("dashboard");
       } else {
         const res = await apiRequest<{ user: UserAccount; token: string }>(
           "/api/auth/register",
@@ -135,7 +134,6 @@ export function AuthPage({
         body: { primaryActivity: selectedActivity },
       });
       onAuthSuccess(res.user, pendingToken);
-      onNavigate("dashboard");
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to save preference",
@@ -166,9 +164,8 @@ export function AuthPage({
               How would you like to use InvestIQ first?
             </h1>
             <p className="text-sm text-slate-600 dark:text-[#A7A7A7]">
-              Choose your primary focus to tailor your dashboard. Every feature
-              stays unlocked—you can analyse companies, track investments, buy
-              reports, or publish research anytime.
+              Choose your primary focus to tailor your dashboard. Every account
+              starts at $0.00 / 0.00 ADA until you connect your Cardano wallet.
             </p>
           </div>
 

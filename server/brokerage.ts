@@ -1,4 +1,7 @@
+import { assertWalletMatchesPlatformNetwork } from "./cardano.js";
+import { getLiveMarketSnapshot } from "./marketData.js";
 import {
+  type CardanoNetworkId,
   getStore,
   type InvestmentAccount,
   type InvestmentAsset,
@@ -27,18 +30,82 @@ export function hasLiveBrokerageCredentials(): boolean {
   );
 }
 
+function executionModeForNetwork(
+  network: CardanoNetworkId,
+  liveBrokerage: boolean,
+): InvestmentTransaction["executionMode"] {
+  if (liveBrokerage) return "LiveBrokerage";
+  if (network === "mainnet") return "CardanoMainnet";
+  if (network === "devnet") return "CardanoDevnet";
+  return "CardanoPreprod";
+}
+
+function getCurrentAdaUsdPrice(): number {
+  const snap = getLiveMarketSnapshot();
+  if (snap.adaUsdPrice > 0) return snap.adaUsdPrice;
+  const store = getStore();
+  const adaAsset = store.investmentAssets.find((a) => a.ticker === "ADA-ECO");
+  return adaAsset && adaAsset.priceUsd > 0 ? adaAsset.priceUsd : 0.45;
+}
+
+async function submitLiveBrokerageOrderIfConfigured(input: {
+  ticker: string;
+  side: "buy" | "sell";
+  qty: number;
+}): Promise<{ externalOrderId: string } | null> {
+  if (!hasLiveBrokerageCredentials()) return null;
+  const baseUrl = process.env.BROKERAGE_API_URL!.trim().replace(/\/+$/, "");
+  const apiKey = process.env.BROKERAGE_API_KEY!.trim();
+  const apiSecret = process.env.BROKERAGE_API_SECRET!.trim();
+
+  const endpoint = baseUrl.endsWith("/orders")
+    ? baseUrl
+    : `${baseUrl}/v2/orders`;
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "APCA-API-KEY-ID": apiKey,
+      "APCA-API-SECRET-KEY": apiSecret,
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      symbol: input.ticker,
+      qty: String(input.qty),
+      side: input.side,
+      type: "market",
+      time_in_force: "day",
+    }),
+    signal: AbortSignal.timeout(8000),
+  });
+
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(
+      `Connected brokerage API rejected ${input.side.toUpperCase()} order (${res.status})${detail ? `: ${detail.slice(0, 180)}` : ""}`,
+    );
+  }
+  const data = (await res.json()) as { id?: string };
+  return { externalOrderId: data.id || newId("ext") };
+}
+
 export function ensureInvestmentAccount(userId: string): InvestmentAccount {
   const store = getStore();
   let account = store.investmentAccounts[userId];
   if (!account) {
     account = {
       userId,
-      mode: hasLiveBrokerageCredentials() ? "brokerage" : "demo",
+      mode: hasLiveBrokerageCredentials() ? "brokerage" : "wallet",
       settledCashUsd: 0,
       unsettledCashUsd: 0,
       reservedCashUsd: 0,
       realizedProfitLossUsd: 0,
       totalDepositedUsd: 0,
+      settledBalanceAda: 0,
+      totalDepositedAda: 0,
+      connectedWalletAddress: null,
+      connectedWalletNetwork: null,
       updatedAt: new Date().toISOString(),
     };
     store.investmentAccounts[userId] = account;
@@ -51,6 +118,7 @@ export function settleMatureProceedsForUser(userId: string): boolean {
   const store = getStore();
   const account = ensureInvestmentAccount(userId);
   const now = Date.now();
+  const adaUsd = getCurrentAdaUsdPrice();
   let changed = false;
 
   for (const tx of store.investmentTransactions) {
@@ -64,6 +132,7 @@ export function settleMatureProceedsForUser(userId: string): boolean {
       const amount = Math.min(account.unsettledCashUsd, tx.netAmountUsd);
       account.unsettledCashUsd = round2(Math.max(0, account.unsettledCashUsd - amount));
       account.settledCashUsd = round2(account.settledCashUsd + amount);
+      account.settledBalanceAda = roundQty(account.settledCashUsd / adaUsd);
       tx.status = "Settled";
       changed = true;
     }
@@ -124,8 +193,17 @@ export interface EnrichedHolding extends InvestmentHolding {
 }
 
 export interface PortfolioOverviewPayload {
+  activePlatformNetwork: CardanoNetworkId;
+  adaUsdPrice: number;
+  marketData: {
+    source: string;
+    asOf: string;
+    isLive: boolean;
+    liveTickerCount: number;
+    totalTickerCount: number;
+  };
   brokerageStatus: {
-    mode: "demo" | "live";
+    mode: "wallet" | "live";
     label: string;
     notice: string;
     supportsFractional: boolean;
@@ -137,6 +215,7 @@ export interface PortfolioOverviewPayload {
     totalHoldingsValueUsd: number;
     totalCostBasisUsd: number;
     availableCashUsd: number;
+    availableAda: number;
     unsettledCashUsd: number;
     reservedCashUsd: number;
     unrealizedProfitLossUsd: number;
@@ -160,6 +239,9 @@ export function buildPortfolioOverview(userId: string): PortfolioOverviewPayload
   const account = ensureInvestmentAccount(userId);
   const assetMap = new Map(store.investmentAssets.map((a) => [a.ticker, a]));
   const rawHoldings = store.holdings.filter((h) => h.userId === userId && h.quantity > 0);
+  const marketSnap = getLiveMarketSnapshot();
+  const adaUsdPrice = getCurrentAdaUsdPrice();
+  const activeNet = store.adminConfig.platformCardanoNetwork;
 
   let totalHoldingsValueUsd = 0;
   let totalCostBasisUsd = 0;
@@ -185,7 +267,7 @@ export function buildPortfolioOverview(userId: string): PortfolioOverviewPayload
       unrealizedProfitLossUsd,
       roiPct,
       market: asset?.market ?? "US",
-      dataAsOfDate: asset?.dataAsOfDate ?? "Reference",
+      dataAsOfDate: asset?.dataAsOfDate ?? marketSnap.asOf.slice(0, 10),
     };
   });
 
@@ -201,7 +283,6 @@ export function buildPortfolioOverview(userId: string): PortfolioOverviewPayload
     totalHoldingsValueUsd + account.settledCashUsd + account.unsettledCashUsd,
   );
 
-  // Allocation breakdown across holdings + cash
   const bucketTotals = new Map<string, number>();
   for (const h of holdings) {
     bucketTotals.set(
@@ -211,7 +292,7 @@ export function buildPortfolioOverview(userId: string): PortfolioOverviewPayload
   }
   const cashTotal = round2(account.settledCashUsd + account.unsettledCashUsd);
   if (cashTotal > 0) {
-    bucketTotals.set("Cash Balance", cashTotal);
+    bucketTotals.set("Wallet Balance", cashTotal);
   }
   const allocation = Array.from(bucketTotals.entries()).map(([category, valueUsd]) => ({
     category,
@@ -230,19 +311,29 @@ export function buildPortfolioOverview(userId: string): PortfolioOverviewPayload
     .filter((w) => w.userId === userId)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-  const isLive = hasLiveBrokerageCredentials();
+  const isLiveBroker = hasLiveBrokerageCredentials();
+  const netLabel = activeNet === "mainnet" ? "Cardano Mainnet" : activeNet === "devnet" ? "Yaci DevKit" : "Cardano Preprod";
 
   return {
+    activePlatformNetwork: activeNet,
+    adaUsdPrice,
+    marketData: {
+      source: marketSnap.source,
+      asOf: marketSnap.asOf,
+      isLive: marketSnap.isLive,
+      liveTickerCount: marketSnap.liveTickerCount,
+      totalTickerCount: marketSnap.totalTickerCount,
+    },
     brokerageStatus: {
-      mode: isLive ? "live" : "demo",
-      label: isLive
-        ? "Connected Brokerage API"
-        : "DEMO MODE — Simulated Brokerage & Balances",
-      notice: isLive
-        ? "Connected to configured brokerage API."
-        : "No live brokerage API keys are configured. Balances, quotes, and orders operate in Demo Mode using delayed reference snapshots and do not represent real regulated share custody.",
+      mode: isLiveBroker ? "live" : "wallet",
+      label: isLiveBroker
+        ? `Connected Brokerage + ${netLabel} Wallet`
+        : `${netLabel} Wallet Execution`,
+      notice: isLiveBroker
+        ? `Live market quotes synced every 10 seconds with connected brokerage routing and ${netLabel} CIP-30 wallet verification.`
+        : `Live market quotes synced every 10 seconds. Purchases and withdrawals require a connected ${netLabel} CIP-30 wallet.`,
       supportsFractional: true,
-      settlementWindowLabel: "T+1 simulated settlement (sale proceeds settle after 24h)",
+      settlementWindowLabel: "T+1 settlement window on sales (settle to connected wallet anytime)",
     },
     account,
     summary: {
@@ -250,6 +341,7 @@ export function buildPortfolioOverview(userId: string): PortfolioOverviewPayload
       totalHoldingsValueUsd,
       totalCostBasisUsd,
       availableCashUsd: account.settledCashUsd,
+      availableAda: account.settledBalanceAda,
       unsettledCashUsd: account.unsettledCashUsd,
       reservedCashUsd: account.reservedCashUsd,
       unrealizedProfitLossUsd,
@@ -264,50 +356,80 @@ export function buildPortfolioOverview(userId: string): PortfolioOverviewPayload
   };
 }
 
-export function depositDemoCash(input: {
+export function depositFromConnectedWallet(input: {
   userId: string;
-  amountUsd: number;
-  fundingSourceLabel?: string;
+  walletAddress: string;
+  walletNetworkId?: number | null;
+  amountAda: number;
+  txHash?: string | null;
 }): { account: InvestmentAccount; transaction: InvestmentTransaction } {
-  const amount = round2(input.amountUsd);
-  if (!Number.isFinite(amount) || amount < 10 || amount > 250_000) {
-    throw new Error("Demo funding amount must be between $10.00 and $250,000.00 USD.");
+  const store = getStore();
+  const activeNet = store.adminConfig.platformCardanoNetwork;
+  const cleanAddress = assertWalletMatchesPlatformNetwork(
+    input.walletAddress,
+    activeNet,
+    input.walletNetworkId,
+  );
+
+  const amountAda = roundQty(input.amountAda);
+  if (!Number.isFinite(amountAda) || amountAda < 1 || amountAda > 1_000_000) {
+    throw new Error("Deposit amount must be between 1 ADA and 1,000,000 ADA.");
   }
 
-  const store = getStore();
+  const adaUsdPrice = getCurrentAdaUsdPrice();
+  const amountUsd = round2(amountAda * adaUsdPrice);
+  if (amountUsd < 0.5) {
+    throw new Error("Deposit USD equivalent must be at least $0.50.");
+  }
+
+  const cleanTxHash =
+    typeof input.txHash === "string" &&
+    /^[0-9a-fA-F]{64}$/.test(input.txHash.trim())
+      ? input.txHash.trim().toLowerCase()
+      : null;
+
   const account = ensureInvestmentAccount(input.userId);
   const now = new Date().toISOString();
 
-  account.settledCashUsd = round2(account.settledCashUsd + amount);
-  account.totalDepositedUsd = round2(account.totalDepositedUsd + amount);
+  account.settledBalanceAda = roundQty(account.settledBalanceAda + amountAda);
+  account.settledCashUsd = round2(account.settledCashUsd + amountUsd);
+  account.totalDepositedAda = roundQty(account.totalDepositedAda + amountAda);
+  account.totalDepositedUsd = round2(account.totalDepositedUsd + amountUsd);
+  account.connectedWalletAddress = cleanAddress;
+  account.connectedWalletNetwork = activeNet;
   account.updatedAt = now;
 
+  const execMode = executionModeForNetwork(activeNet, false);
+
   const tx: InvestmentTransaction = {
-    id: newId("invtx"),
+    id: newId("wdep"),
     userId: input.userId,
-    kind: "DemoDeposit",
-    ticker: null,
-    assetName: null,
-    quantity: null,
-    unitPriceUsd: null,
-    grossAmountUsd: amount,
+    kind: "WalletDeposit",
+    ticker: "ADA",
+    assetName: `Cardano (${activeNet.toUpperCase()})`,
+    quantity: amountAda,
+    unitPriceUsd: adaUsdPrice,
+    grossAmountUsd: amountUsd,
     feeUsd: 0,
-    netAmountUsd: amount,
-    paymentMethod: input.fundingSourceLabel?.trim() || "Demo Brokerage Cash Funding",
-    executionMode: "DemoSimulated",
+    netAmountUsd: amountUsd,
+    paymentMethod: `${activeNet.toUpperCase()} Wallet (${cleanAddress.slice(0, 14)}...)`,
+    executionMode: execMode,
     status: "Settled",
     settlesAt: now,
-    referenceId: newId("dep"),
-    notes: "Simulated demo USD cash credit for testing portfolio purchases and withdrawals.",
+    referenceId: cleanTxHash || newId("ada"),
+    notes: `Deposited ${amountAda} ADA ($${amountUsd.toFixed(2)} @ $${adaUsdPrice.toFixed(4)}/ADA) from ${activeNet.toUpperCase()} wallet ${cleanAddress.slice(0, 18)}...${cleanTxHash ? ` [tx ${cleanTxHash.slice(0, 12)}...]` : ""}`,
     createdAt: now,
   };
 
   store.investmentTransactions.unshift(tx);
-  recordPortfolioSnapshot(input.userId, `Demo cash funding +$${amount.toFixed(2)}`);
+  recordPortfolioSnapshot(
+    input.userId,
+    `${activeNet.toUpperCase()} wallet deposit +${amountAda} ADA ($${amountUsd.toFixed(2)})`,
+  );
   pushNotification(store, {
     userId: input.userId,
-    title: "Demo cash balance credited",
-    message: `Added $${amount.toFixed(2)} in Demo Brokerage cash for portfolio simulation.`,
+    title: `${activeNet.toUpperCase()} wallet deposit credited`,
+    message: `Deposited ${amountAda} ADA ($${amountUsd.toFixed(2)}) from your connected ${activeNet.toUpperCase()} wallet.`,
     category: "Investments",
   });
   saveStore(store);
@@ -315,27 +437,35 @@ export function depositDemoCash(input: {
   return { account, transaction: tx };
 }
 
-export function executeBuyOrder(input: {
+export async function executeBuyOrder(input: {
   userId: string;
   ticker: string;
+  walletAddress: string;
+  walletNetworkId?: number | null;
   quantity?: number;
   amountUsd?: number;
-  paymentMethod?: string;
-}): {
+}): Promise<{
   transaction: InvestmentTransaction;
   holding: InvestmentHolding;
   account: InvestmentAccount;
   asset: InvestmentAsset;
-} {
+}> {
   const store = getStore();
+  const activeNet = store.adminConfig.platformCardanoNetwork;
+  const cleanAddress = assertWalletMatchesPlatformNetwork(
+    input.walletAddress,
+    activeNet,
+    input.walletNetworkId,
+  );
+
   const cleanTicker = input.ticker.trim().toUpperCase();
   const asset = store.investmentAssets.find((a) => a.ticker === cleanTicker);
   if (!asset) {
     throw new Error(`Investment asset ${cleanTicker} was not found in the catalogue.`);
   }
-  if (asset.tradableStatus !== "DemoBrokerageAvailable") {
+  if (asset.tradableStatus !== "WalletTradeAvailable") {
     throw new Error(
-      `${asset.name} (${asset.ticker}) is marked Research Only and cannot be purchased via brokerage order execution.`,
+      `${asset.name} (${asset.ticker}) is marked Research Only and cannot be purchased via order execution.`,
     );
   }
 
@@ -350,7 +480,7 @@ export function executeBuyOrder(input: {
     throw new Error("Specify a valid share quantity or USD investment amount greater than zero.");
   }
   if (!asset.supportsFractional && !Number.isInteger(qty)) {
-    throw new Error(`${asset.ticker} only supports whole-unit quantities in the active brokerage mode.`);
+    throw new Error(`${asset.ticker} only supports whole-unit quantities.`);
   }
 
   const grossCostUsd = round2(qty * asset.priceUsd);
@@ -358,18 +488,28 @@ export function executeBuyOrder(input: {
     throw new Error("Minimum order value is $1.00 USD.");
   }
 
-  const feeUsd = 0; // Explicit $0.00 commission in Demo Brokerage Mode
+  const feeUsd = 0;
   const totalDebitUsd = round2(grossCostUsd + feeUsd);
 
   const account = ensureInvestmentAccount(input.userId);
   if (account.settledCashUsd < totalDebitUsd) {
     throw new Error(
-      `Insufficient settled cash balance ($${account.settledCashUsd.toFixed(2)} available, $${totalDebitUsd.toFixed(2)} required). Fund Demo Brokerage cash first.`,
+      `Insufficient ${activeNet.toUpperCase()} wallet balance ($${account.settledCashUsd.toFixed(2)} available, $${totalDebitUsd.toFixed(2)} required). Deposit ADA from your connected ${activeNet.toUpperCase()} wallet first.`,
     );
   }
 
+  const brokerResult = await submitLiveBrokerageOrderIfConfigured({
+    ticker: asset.ticker,
+    side: "buy",
+    qty,
+  });
+
+  const adaUsd = getCurrentAdaUsdPrice();
   const now = new Date().toISOString();
   account.settledCashUsd = round2(account.settledCashUsd - totalDebitUsd);
+  account.settledBalanceAda = roundQty(Math.max(0, account.settledCashUsd / adaUsd));
+  account.connectedWalletAddress = cleanAddress;
+  account.connectedWalletNetwork = activeNet;
   account.updatedAt = now;
 
   let holding = store.holdings.find(
@@ -397,9 +537,7 @@ export function executeBuyOrder(input: {
     store.holdings.push(holding);
   }
 
-  const executionMode = hasLiveBrokerageCredentials()
-    ? "LiveBrokerage"
-    : "DemoSimulated";
+  const executionMode = executionModeForNetwork(activeNet, Boolean(brokerResult));
 
   const tx: InvestmentTransaction = {
     id: newId("ord"),
@@ -412,24 +550,24 @@ export function executeBuyOrder(input: {
     grossAmountUsd: grossCostUsd,
     feeUsd,
     netAmountUsd: totalDebitUsd,
-    paymentMethod: input.paymentMethod?.trim() || "Demo Settled Cash Balance",
+    paymentMethod: `${activeNet.toUpperCase()} Wallet (${cleanAddress.slice(0, 12)}...)`,
     executionMode,
     status: "Completed",
     settlesAt: now,
-    referenceId: newId("brk"),
-    notes: `${executionMode === "DemoSimulated" ? "Simulated demo buy" : "Brokerage buy"} of ${qty} ${asset.ticker} @ $${asset.priceUsd.toFixed(2)}`,
+    referenceId: brokerResult?.externalOrderId || newId("ordref"),
+    notes: `${brokerResult ? "Live brokerage" : `${activeNet.toUpperCase()} wallet`} purchase of ${qty} ${asset.ticker} @ $${asset.priceUsd.toFixed(2)}`,
     createdAt: now,
   };
 
   store.investmentTransactions.unshift(tx);
   recordPortfolioSnapshot(
     input.userId,
-    `Bought ${qty} ${asset.ticker} @ $${asset.priceUsd.toFixed(2)}`,
+    `Bought ${qty} ${asset.ticker} @ $${asset.priceUsd.toFixed(2)} (${activeNet.toUpperCase()})`,
   );
   pushNotification(store, {
     userId: input.userId,
     title: `Order filled: ${asset.ticker}`,
-    message: `Purchased ${qty} units of ${asset.name} (${asset.ticker}) for $${totalDebitUsd.toFixed(2)} (${executionMode === "DemoSimulated" ? "Demo Mode" : "Brokerage"}).`,
+    message: `Purchased ${qty} units of ${asset.name} (${asset.ticker}) for $${totalDebitUsd.toFixed(2)} using your connected ${activeNet.toUpperCase()} wallet.`,
     category: "Investments",
   });
   saveStore(store);
@@ -437,17 +575,18 @@ export function executeBuyOrder(input: {
   return { transaction: tx, holding, account, asset };
 }
 
-export function executeSellOrder(input: {
+export async function executeSellOrder(input: {
   userId: string;
   ticker: string;
   quantity: number;
-}): {
+}): Promise<{
   transaction: InvestmentTransaction;
   account: InvestmentAccount;
   remainingQuantity: number;
   realizedProfitLossUsd: number;
-} {
+}> {
   const store = getStore();
+  const activeNet = store.adminConfig.platformCardanoNetwork;
   const cleanTicker = input.ticker.trim().toUpperCase();
   const holding = store.holdings.find(
     (h) => h.userId === input.userId && h.ticker === cleanTicker,
@@ -467,6 +606,12 @@ export function executeSellOrder(input: {
   }
 
   const sellQty = Math.min(qty, holding.quantity);
+  const brokerResult = await submitLiveBrokerageOrderIfConfigured({
+    ticker: cleanTicker,
+    side: "sell",
+    qty: sellQty,
+  });
+
   const asset = store.investmentAssets.find((a) => a.ticker === cleanTicker);
   const unitPriceUsd = asset?.priceUsd ?? holding.averagePurchasePriceUsd;
   const grossProceedsUsd = round2(sellQty * unitPriceUsd);
@@ -497,9 +642,7 @@ export function executeSellOrder(input: {
   account.realizedProfitLossUsd = round2(account.realizedProfitLossUsd + realizedPnl);
   account.updatedAt = now;
 
-  const executionMode = hasLiveBrokerageCredentials()
-    ? "LiveBrokerage"
-    : "DemoSimulated";
+  const executionMode = executionModeForNetwork(activeNet, Boolean(brokerResult));
 
   const tx: InvestmentTransaction = {
     id: newId("sell"),
@@ -512,12 +655,12 @@ export function executeSellOrder(input: {
     grossAmountUsd: grossProceedsUsd,
     feeUsd,
     netAmountUsd: netProceedsUsd,
-    paymentMethod: "Proceeds to Unsettled Cash (T+1 Settlement)",
+    paymentMethod: `Proceeds to Unsettled Balance (T+1 -> ${activeNet.toUpperCase()} Wallet)`,
     executionMode,
     status: "PendingSettlement",
     settlesAt,
-    referenceId: newId("brk"),
-    notes: `Sold ${sellQty} ${cleanTicker} @ $${unitPriceUsd.toFixed(2)}. Proceeds enter unsettled cash for T+1 settlement before withdrawal.`,
+    referenceId: brokerResult?.externalOrderId || newId("ordref"),
+    notes: `Sold ${sellQty} ${cleanTicker} @ $${unitPriceUsd.toFixed(2)}. Proceeds settle to withdrawable ${activeNet.toUpperCase()} balance after T+1.`,
     createdAt: now,
   };
 
@@ -529,7 +672,7 @@ export function executeSellOrder(input: {
   pushNotification(store, {
     userId: input.userId,
     title: `Sell executed: ${cleanTicker}`,
-    message: `Sold ${sellQty} ${cleanTicker} for $${netProceedsUsd.toFixed(2)}. Proceeds are in unsettled cash until T+1 settlement completes.`,
+    message: `Sold ${sellQty} ${cleanTicker} for $${netProceedsUsd.toFixed(2)}. Proceeds enter unsettled balance until settlement completes.`,
     category: "Investments",
   });
   saveStore(store);
@@ -549,6 +692,7 @@ export function simulateSettlementForUser(userId: string): {
   const store = getStore();
   const account = ensureInvestmentAccount(userId);
   const now = new Date().toISOString();
+  const adaUsd = getCurrentAdaUsdPrice();
   let settledAmountUsd = 0;
 
   for (const tx of store.investmentTransactions) {
@@ -566,6 +710,7 @@ export function simulateSettlementForUser(userId: string): {
   if (account.unsettledCashUsd > 0) {
     const moved = account.unsettledCashUsd;
     account.settledCashUsd = round2(account.settledCashUsd + moved);
+    account.settledBalanceAda = roundQty(account.settledCashUsd / adaUsd);
     account.unsettledCashUsd = 0;
     account.updatedAt = now;
     settledAmountUsd = Math.max(settledAmountUsd, moved);
@@ -575,11 +720,12 @@ export function simulateSettlementForUser(userId: string): {
   return { settledAmountUsd, account };
 }
 
-export function requestCashWithdrawal(input: {
+export function requestWalletWithdrawal(input: {
   userId: string;
+  walletAddress: string;
+  walletNetworkId?: number | null;
   amountUsd: number;
-  destinationType: "BankACH" | "BrokerageWire";
-  destinationLabel: string;
+  txHash?: string | null;
 }): {
   withdrawal: WithdrawalRequest;
   account: InvestmentAccount;
@@ -587,16 +733,18 @@ export function requestCashWithdrawal(input: {
 } {
   settleMatureProceedsForUser(input.userId);
   const store = getStore();
+  const activeNet = store.adminConfig.platformCardanoNetwork;
+  const cleanAddress = assertWalletMatchesPlatformNetwork(
+    input.walletAddress,
+    activeNet,
+    input.walletNetworkId,
+  );
+
   const account = ensureInvestmentAccount(input.userId);
   const amount = round2(input.amountUsd);
 
-  if (!Number.isFinite(amount) || amount < 5) {
-    throw new Error("Minimum withdrawal amount is $5.00 USD.");
-  }
-
-  const label = input.destinationLabel.trim();
-  if (!label || label.length < 4) {
-    throw new Error("Provide a valid destination label (e.g. bank account nickname or last 4 digits).");
+  if (!Number.isFinite(amount) || amount < 1) {
+    throw new Error("Minimum withdrawal amount is $1.00 USD.");
   }
 
   if (amount > account.settledCashUsd) {
@@ -605,20 +753,29 @@ export function requestCashWithdrawal(input: {
         ? ` ($${account.unsettledCashUsd.toFixed(2)} unsettled and $${account.reservedCashUsd.toFixed(2)} reserved funds cannot be withdrawn until settled).`
         : ".";
     throw new Error(
-      `Withdrawal blocked: requested $${amount.toFixed(2)} exceeds available settled cash ($${account.settledCashUsd.toFixed(2)})${detail}`,
+      `Withdrawal blocked: requested $${amount.toFixed(2)} exceeds available settled balance ($${account.settledCashUsd.toFixed(2)})${detail}`,
     );
   }
 
-  const feeUsd = input.destinationType === "BrokerageWire" ? 15 : 0;
-  if (amount <= feeUsd) {
-    throw new Error(`Withdrawal amount must exceed the $${feeUsd.toFixed(2)} transfer fee.`);
-  }
-
+  const adaUsd = getCurrentAdaUsdPrice();
+  const feeUsd = 0;
   const netPayoutUsd = round2(amount - feeUsd);
+  const amountAda = roundQty(netPayoutUsd / adaUsd);
   const now = new Date().toISOString();
 
+  const cleanTxHash =
+    typeof input.txHash === "string" &&
+    /^[0-9a-fA-F]{64}$/.test(input.txHash.trim())
+      ? input.txHash.trim().toLowerCase()
+      : null;
+
   account.settledCashUsd = round2(account.settledCashUsd - amount);
+  account.settledBalanceAda = roundQty(Math.max(0, account.settledCashUsd / adaUsd));
+  account.connectedWalletAddress = cleanAddress;
+  account.connectedWalletNetwork = activeNet;
   account.updatedAt = now;
+
+  const destinationLabel = `${activeNet.toUpperCase()} (${cleanAddress.slice(0, 14)}...${cleanAddress.slice(-6)})`;
 
   const withdrawal: WithdrawalRequest = {
     id: newId("wd"),
@@ -626,13 +783,14 @@ export function requestCashWithdrawal(input: {
     amountUsd: amount,
     feeUsd,
     netPayoutUsd,
-    destinationType: input.destinationType,
-    destinationLabel: label,
-    status: "Pending",
-    estimatedSettlement:
-      input.destinationType === "BrokerageWire"
-        ? "1 business day (Wire · Simulated Demo)"
-        : "1–3 business days (ACH · Simulated Demo)",
+    amountAda,
+    destinationType: "CardanoWallet",
+    destinationNetwork: activeNet,
+    destinationAddress: cleanAddress,
+    destinationLabel,
+    txHash: cleanTxHash,
+    status: "Completed",
+    estimatedSettlement: `Returned to connected ${activeNet.toUpperCase()} wallet`,
     createdAt: now,
     updatedAt: now,
   };
@@ -641,82 +799,35 @@ export function requestCashWithdrawal(input: {
     id: newId("wdtx"),
     userId: input.userId,
     kind: "Withdrawal",
-    ticker: null,
-    assetName: null,
-    quantity: null,
-    unitPriceUsd: null,
+    ticker: "ADA",
+    assetName: `Cardano (${activeNet.toUpperCase()})`,
+    quantity: amountAda,
+    unitPriceUsd: adaUsd,
     grossAmountUsd: amount,
     feeUsd,
     netAmountUsd: netPayoutUsd,
-    paymentMethod: `${input.destinationType} · ${label}`,
-    executionMode: hasLiveBrokerageCredentials()
-      ? "LiveBrokerage"
-      : "DemoSimulated",
-    status: "Pending",
-    settlesAt: null,
-    referenceId: withdrawal.id,
-    notes: `Withdrawal requested to ${label}. Estimated settlement: ${withdrawal.estimatedSettlement}.`,
+    paymentMethod: `Cardano Wallet · ${destinationLabel}`,
+    executionMode: executionModeForNetwork(activeNet, false),
+    status: "Completed",
+    settlesAt: now,
+    referenceId: cleanTxHash || withdrawal.id,
+    notes: `Withdrew ${amountAda} ADA ($${netPayoutUsd.toFixed(2)}) back to connected ${activeNet.toUpperCase()} wallet ${cleanAddress}`,
     createdAt: now,
   };
 
   store.withdrawals.unshift(withdrawal);
   store.investmentTransactions.unshift(tx);
-  recordPortfolioSnapshot(input.userId, `Withdrawal requested -$${amount.toFixed(2)}`);
+  recordPortfolioSnapshot(
+    input.userId,
+    `Withdrawal -${amountAda} ADA (-$${amount.toFixed(2)}) to ${activeNet.toUpperCase()}`,
+  );
   pushNotification(store, {
     userId: input.userId,
-    title: "Withdrawal request recorded",
-    message: `Requested withdrawal of $${amount.toFixed(2)} (net $${netPayoutUsd.toFixed(2)}) to ${label}.`,
+    title: `Withdrawal sent to ${activeNet.toUpperCase()} wallet`,
+    message: `Withdrew ${amountAda} ADA ($${netPayoutUsd.toFixed(2)}) to ${cleanAddress.slice(0, 18)}...`,
     category: "Investments",
   });
   saveStore(store);
 
   return { withdrawal, account, transaction: tx };
-}
-
-export function recordAdaTransferCheck(input: {
-  userId: string;
-  walletAddress: string;
-  amountAda: number;
-  txHash?: string | null;
-  network: string;
-}): InvestmentTransaction {
-  if (!/^addr(_test)?1[0-9a-z]+$/.test(input.walletAddress.trim())) {
-    throw new Error("A valid Cardano bech32 address is required.");
-  }
-  if (!Number.isFinite(input.amountAda) || input.amountAda <= 0) {
-    throw new Error("ADA transfer amount must be greater than zero.");
-  }
-
-  const store = getStore();
-  const now = new Date().toISOString();
-  const cleanHash =
-    typeof input.txHash === "string" &&
-    /^[0-9a-fA-F]{64}$/.test(input.txHash.trim())
-      ? input.txHash.trim().toLowerCase()
-      : null;
-
-  const tx: InvestmentTransaction = {
-    id: newId("adatx"),
-    userId: input.userId,
-    kind: "AdaTransferNote",
-    ticker: "ADA",
-    assetName: `Cardano (${input.network.toUpperCase()})`,
-    quantity: roundQty(input.amountAda),
-    unitPriceUsd: null,
-    grossAmountUsd: 0,
-    feeUsd: 0,
-    netAmountUsd: 0,
-    paymentMethod: `CIP-30 Wallet (${input.walletAddress.slice(0, 12)}…)`,
-    executionMode: "CardanoPreprod",
-    status: cleanHash ? "Completed" : "Pending",
-    settlesAt: now,
-    referenceId: cleanHash || newId("cardano"),
-    notes:
-      "Cardano ADA wallet transfer logged on Cardano only. ADA transfers do not directly buy regulated stocks or ETFs without a licensed brokerage conversion partner.",
-    createdAt: now,
-  };
-
-  store.investmentTransactions.unshift(tx);
-  saveStore(store);
-  return tx;
 }

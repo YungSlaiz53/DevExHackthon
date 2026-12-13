@@ -1,87 +1,21 @@
-import { useState } from "react";
-import { apiRequest } from "../api";
 import { QuarterlyChart } from "../components/Charts";
-import {
-  type Company,
-  type PageId,
-  RESEARCH_CATEGORIES,
-  type ResearchCategory,
-  type ResearchReport,
-} from "../types";
+import type { Company, ResearchReport } from "../types";
 
 export function CompanyResearchPage({
   company,
   reports,
   isSaved,
-  token,
   onToggleWatchlist,
-  onReportCreated,
   onSelectReport,
   onOpenAssistant,
-  onNavigate,
 }: {
   company: Company;
   reports: ResearchReport[];
   isSaved: boolean;
-  token: string | null;
   onToggleWatchlist: (ticker: string) => void;
-  onReportCreated: (report: ResearchReport) => void;
   onSelectReport: (id: string) => void;
   onOpenAssistant: (ticker: string) => void;
-  onNavigate: (page: PageId) => void;
 }) {
-  const [showComposer, setShowComposer] = useState(false);
-  const [title, setTitle] = useState(
-    `${company.name} (${company.ticker}) Fundamental & Financial Health Note`,
-  );
-  const [category, setCategory] = useState<ResearchCategory>("Equity Research");
-  const [rating, setRating] = useState<ResearchReport["rating"]>("Outperform");
-  const [targetPriceUsd, setTargetPriceUsd] = useState(
-    String(Math.round(company.priceUsd * 1.15 * 100) / 100),
-  );
-  const [executiveSummary, setExecutiveSummary] = useState(company.whatItDoes);
-  const [valuationThesis, setValuationThesis] = useState(
-    `Reviewed ${company.reportingPeriod} figures from ${company.dataSource} (${company.financialSummary.revenue}, ${company.financialSummary.freeCashFlow}).`,
-  );
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!token) {
-      onNavigate("auth");
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
-    try {
-      const res = await apiRequest<{ report: ResearchReport }>("/api/reports", {
-        method: "POST",
-        token,
-        body: {
-          ticker: company.ticker,
-          title,
-          category,
-          coveragePeriod: company.reportingPeriod,
-          rating,
-          targetPriceUsd: Number(targetPriceUsd),
-          executiveSummary,
-          valuationThesis,
-          whatItInvestigates: executiveSummary,
-          sourcesUsed: [company.dataSource, ...company.publicFilings.map((f) => f.label)],
-          riskFactors: company.riskFactors,
-        },
-      });
-      onReportCreated(res.report);
-      setShowComposer(false);
-      onSelectReport(res.report.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save report");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   return (
     <div className="space-y-8">
       {/* Company Header & Source Attribution */}
@@ -114,20 +48,16 @@ export function CompanyResearchPage({
           >
             Ask Research Assistant
           </button>
-          <button
-            type="button"
-            onClick={() => setShowComposer((v) => !v)}
-            className="rounded-md bg-slate-900 dark:bg-teal-600 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 dark:hover:bg-teal-500 whitespace-nowrap"
-          >
-            {showComposer ? "Close Composer" : "Write Verifiable Report"}
-          </button>
         </div>
       </div>
 
       {/* Plain-English Financial Snapshot */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         {[
-          { label: "Share Price", value: `$${company.priceUsd.toFixed(2)}` },
+          {
+            label: "Share Price",
+            value: `$${company.priceUsd < 5 ? company.priceUsd.toFixed(4) : company.priceUsd.toFixed(2)}`,
+          },
           { label: "Market Cap", value: `$${company.marketCapUsdB}B` },
           {
             label: "P/E Multiple",
@@ -162,120 +92,6 @@ export function CompanyResearchPage({
           </div>
         ))}
       </div>
-
-      {showComposer && (
-        <form
-          onSubmit={handleCreate}
-          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4"
-        >
-          <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-            Create Canonical SHA-256 Research Report
-          </h2>
-          {error && (
-            <div className="rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 px-3 py-2 text-xs text-red-800 dark:text-red-200">
-              {error}
-            </div>
-          )}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Report Title
-              </label>
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Category
-              </label>
-              <select
-                value={category}
-                onChange={(e) =>
-                  setCategory(e.target.value as ResearchCategory)
-                }
-                className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-              >
-                {RESEARCH_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Research Assessment
-              </label>
-              <select
-                value={rating}
-                onChange={(e) =>
-                  setRating(e.target.value as ResearchReport["rating"])
-                }
-                className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-              >
-                <option value="Outperform">Positive / Outperform</option>
-                <option value="Neutral">Neutral / Balanced</option>
-                <option value="Underperform">Cautious / Underperform</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Reference Valuation ($ USD)
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                required
-                value={targetPriceUsd}
-                onChange={(e) => setTargetPriceUsd(e.target.value)}
-                className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono text-sm tabular-nums"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              Executive Summary (Plain English)
-            </label>
-            <textarea
-              rows={2}
-              required
-              value={executiveSummary}
-              onChange={(e) => setExecutiveSummary(e.target.value)}
-              className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              Detailed Reasoning &amp; Sources
-            </label>
-            <textarea
-              rows={3}
-              required
-              value={valuationThesis}
-              onChange={(e) => setValuationThesis(e.target.value)}
-              className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="rounded-md bg-slate-900 dark:bg-teal-600 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 dark:hover:bg-teal-500 disabled:opacity-50"
-          >
-            {submitting
-              ? "Computing SHA-256 Digest…"
-              : "Compute SHA-256 & Save Report"}
-          </button>
-        </form>
-      )}
 
       {/* Company Overview: Founder, Leadership & Financial Summary */}
       <div className="grid gap-6 lg:grid-cols-2">

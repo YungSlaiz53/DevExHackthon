@@ -1,10 +1,27 @@
-import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, KeyRound, Lock, RefreshCw, Search, ShieldCheck, Users } from "lucide-react";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import {
+  Activity,
+  ArrowLeft,
+  CheckCircle2,
+  FileText,
+  KeyRound,
+  Lock,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Upload,
+  Users,
+  XCircle,
+} from "lucide-react";
 import { apiRequest } from "../api";
-import type {
-  AdminOverviewData,
-  AdminUserSummary,
-  CardanoNetworkId,
+import {
+  type AdminOverviewData,
+  type AdminUserSummary,
+  type CardanoNetworkId,
+  type Company,
+  RESEARCH_CATEGORIES,
+  type ResearchCategory,
 } from "../types";
 
 type AdminStatusState = {
@@ -13,7 +30,22 @@ type AdminStatusState = {
   hasEnvPassword: boolean;
 };
 
-type AdminTab = "overview" | "users" | "ledger" | "platform";
+type AdminTab =
+  | "overview"
+  | "users"
+  | "markets"
+  | "research"
+  | "ledger"
+  | "platform";
+
+type VerifyResult = {
+  verified: boolean;
+  computedSha256Hex: string;
+  committedSha256Hex: string | null;
+  reportId: string | null;
+  commitmentStatus: string | null;
+  cardanoTxHash: string | null;
+};
 
 export function AdminPortalPage({
   onExitAdmin,
@@ -23,7 +55,7 @@ export function AdminPortalPage({
   onPlatformNetworkSynced: (network: CardanoNetworkId) => void;
 }) {
   const [setupState, setSetupState] = useState<AdminStatusState | null>(null);
-  const [identifier, setIdentifier] = useState("INADMIN");
+  const [identifier, setIdentifier] = useState("ADMIN01");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [adminToken, setAdminToken] = useState<string | null>(null);
@@ -34,9 +66,11 @@ export function AdminPortalPage({
   const [tab, setTab] = useState<AdminTab>("overview");
   const [overview, setOverview] = useState<AdminOverviewData | null>(null);
   const [users, setUsers] = useState<AdminUserSummary[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
   const [userSearch, setUserSearch] = useState("");
   const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
   const [loadingData, setLoadingData] = useState(false);
+  const [refreshingQuotes, setRefreshingQuotes] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -49,6 +83,32 @@ export function AdminPortalPage({
   const [currentAdminPw, setCurrentAdminPw] = useState("");
   const [newAdminPw, setNewAdminPw] = useState("");
   const [rotatingPw, setRotatingPw] = useState(false);
+
+  // Admin Research Publishing & Cardano Anchor Controls
+  const [repTicker, setRepTicker] = useState("AAPL");
+  const [repTitle, setRepTitle] = useState("");
+  const [repCategory, setRepCategory] = useState<ResearchCategory>("Equity Research");
+  const [repRating, setRepRating] = useState<"Outperform" | "Neutral" | "Underperform">("Outperform");
+  const [repTargetPrice, setRepTargetPrice] = useState("");
+  const [repCoveragePeriod, setRepCoveragePeriod] = useState("");
+  const [repExecutiveSummary, setRepExecutiveSummary] = useState("");
+  const [repValuationThesis, setRepValuationThesis] = useState("");
+  const [repAttachment, setRepAttachment] = useState<{
+    name: string;
+    mime: string;
+    content: string;
+  } | null>(null);
+  const [publishingReport, setPublishingReport] = useState(false);
+  const [anchorTxInputs, setAnchorTxInputs] = useState<Record<string, string>>({});
+  const [reportBusyId, setReportBusyId] = useState<string | null>(null);
+
+  // Independent SHA-256 Verification
+  const [verifyMode, setVerifyMode] = useState<"report" | "payload">("report");
+  const [verifyReportId, setVerifyReportId] = useState("");
+  const [verifyRawPayload, setVerifyRawPayload] = useState("");
+  const [verifyExpectedHex, setVerifyExpectedHex] = useState("");
+  const [verifyingHash, setVerifyingHash] = useState(false);
+  const [verifyResult, setVerifyResult] = useState<VerifyResult | null>(null);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -69,17 +129,22 @@ export function AdminPortalPage({
       setLoadingData(true);
       setActionError(null);
       try {
-        const [ov, us] = await Promise.all([
+        const [ov, us, comp] = await Promise.all([
           apiRequest<AdminOverviewData>("/api/admin/overview", { token }),
           apiRequest<{ users: AdminUserSummary[] }>(
             `/api/admin/users?q=${encodeURIComponent(query)}`,
             { token },
           ),
+          apiRequest<{ companies: Company[] }>("/api/companies"),
         ]);
         setOverview(ov);
         setUsers(us.users);
+        setCompanies(comp.companies);
         setNetworkChoice(ov.platformConfig.platformCardanoNetwork);
         setMarketDataNotice(ov.platformConfig.marketDataNotice);
+        if (ov.reports.length > 0) {
+          setVerifyReportId((prev) => prev || ov.reports[0].id);
+        }
         onPlatformNetworkSynced(ov.platformConfig.platformCardanoNetwork);
       } catch (err) {
         setActionError(
@@ -163,6 +228,27 @@ export function AdminPortalPage({
     }
   };
 
+  const handleRefreshQuotes = async () => {
+    if (!adminToken) return;
+    setRefreshingQuotes(true);
+    setActionNotice(null);
+    setActionError(null);
+    try {
+      await apiRequest("/api/admin/quotes/refresh", {
+        method: "POST",
+        token: adminToken,
+      });
+      await loadAdminData(adminToken, userSearch);
+      setActionNotice("Live stock, ETF, and ADA/USD market quotes refreshed.");
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Failed to refresh market quotes.",
+      );
+    } finally {
+      setRefreshingQuotes(false);
+    }
+  };
+
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adminToken) return;
@@ -182,7 +268,7 @@ export function AdminPortalPage({
       });
       onPlatformNetworkSynced(res.platformConfig.platformCardanoNetwork);
       setActionNotice(
-        `Platform Cardano network updated to ${res.platformConfig.platformCardanoNetwork.toUpperCase()}. Existing user personal wallet settings were preserved.`,
+        `Platform Cardano network switched to ${res.platformConfig.platformCardanoNetwork.toUpperCase()}. Connected user wallets must match this active network before purchasing or withdrawing.`,
       );
       await loadAdminData(adminToken, userSearch);
     } catch (err) {
@@ -218,6 +304,143 @@ export function AdminPortalPage({
       );
     } finally {
       setRotatingPw(false);
+    }
+  };
+
+  const handleReportFileSelect = (file: File | undefined) => {
+    if (!file) {
+      setRepAttachment(null);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === "string" ? reader.result : "";
+      setRepAttachment({
+        name: file.name,
+        mime: file.type || "text/plain",
+        content: text.slice(0, 700_000),
+      });
+    };
+    reader.readAsText(file);
+  };
+
+  const handlePublishReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken) return;
+    setPublishingReport(true);
+    setActionNotice(null);
+    setActionError(null);
+    try {
+      const res = await apiRequest<{ report: { id: string; sha256Hex: string; title: string } }>(
+        "/api/admin/reports",
+        {
+          method: "POST",
+          token: adminToken,
+          body: {
+            ticker: repTicker,
+            title: repTitle,
+            category: repCategory,
+            coveragePeriod: repCoveragePeriod || undefined,
+            rating: repRating,
+            targetPriceUsd: repTargetPrice ? Number(repTargetPrice) : undefined,
+            executiveSummary: repExecutiveSummary,
+            valuationThesis: repValuationThesis,
+            attachment: repAttachment ?? undefined,
+          },
+        },
+      );
+      setRepTitle("");
+      setRepCoveragePeriod("");
+      setRepTargetPrice("");
+      setRepExecutiveSummary("");
+      setRepValuationThesis("");
+      setRepAttachment(null);
+      setVerifyReportId(res.report.id);
+      setActionNotice(
+        `Published "${res.report.title}" with SHA-256 fingerprint ${res.report.sha256Hex.slice(0, 16)}….`,
+      );
+      await loadAdminData(adminToken, userSearch);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Failed to publish research note.",
+      );
+    } finally {
+      setPublishingReport(false);
+    }
+  };
+
+  const handleAnchorReport = async (reportId: string) => {
+    if (!adminToken) return;
+    setReportBusyId(reportId);
+    setActionNotice(null);
+    setActionError(null);
+    try {
+      const txHash = (anchorTxInputs[reportId] ?? "").trim();
+      await apiRequest(`/api/admin/reports/${reportId}/anchor`, {
+        method: "POST",
+        token: adminToken,
+        body: txHash ? { cardanoTxHash: txHash } : {},
+      });
+      setActionNotice(
+        txHash
+          ? `Anchored report ${reportId} on Cardano (${txHash.slice(0, 12)}…).`
+          : `Prepared unsigned Cardano commitment record for ${reportId}. Paste a confirmed 64-char txHash to mark Anchored.`,
+      );
+      await loadAdminData(adminToken, userSearch);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Failed to anchor report.",
+      );
+    } finally {
+      setReportBusyId(null);
+    }
+  };
+
+  const handleRevokeReport = async (reportId: string) => {
+    if (!adminToken) return;
+    setReportBusyId(reportId);
+    setActionNotice(null);
+    setActionError(null);
+    try {
+      await apiRequest(`/api/admin/reports/${reportId}/revoke`, {
+        method: "POST",
+        token: adminToken,
+      });
+      setActionNotice(`Revoked commitment status for report ${reportId}.`);
+      await loadAdminData(adminToken, userSearch);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Failed to revoke report.",
+      );
+    } finally {
+      setReportBusyId(null);
+    }
+  };
+
+  const handleRunVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setVerifyingHash(true);
+    setActionError(null);
+    setVerifyResult(null);
+    try {
+      const body =
+        verifyMode === "report"
+          ? { reportId: verifyReportId }
+          : {
+              rawPayload: verifyRawPayload,
+              expectedSha256Hex: verifyExpectedHex,
+            };
+      const res = await apiRequest<VerifyResult>("/api/verify", {
+        method: "POST",
+        body,
+      });
+      setVerifyResult(res);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Verification check failed.",
+      );
+    } finally {
+      setVerifyingHash(false);
     }
   };
 
@@ -265,12 +488,11 @@ export function AdminPortalPage({
                 Set Initial Admin Password
               </h1>
               <p className="text-xs leading-relaxed text-[#A7A7A7]">
-                No <span className="font-mono text-[#E8CD82]">ADMIN_INITIAL_PASSWORD</span>{" "}
-                environment secret is set yet. Configure the password for{" "}
+                Configure the administrator password for{" "}
                 <span className="font-mono text-[#E8CD82]">
                   {setupState.adminIdentifier}
                 </span>{" "}
-                to claim the admin console.
+                to claim the admin operations console and manage network routing.
               </p>
 
               <div>
@@ -282,6 +504,7 @@ export function AdminPortalPage({
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder="ADMIN01"
                   className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 font-mono text-sm text-[#F5F5F5] focus:border-[#D4AF37] focus:outline-none"
                 />
               </div>
@@ -346,9 +569,9 @@ export function AdminPortalPage({
                 Admin Sign In
               </h1>
               <p className="text-xs leading-relaxed text-[#A7A7A7]">
-                Authenticate with your platform administrator identifier and
-                password. Repeated failed attempts trigger a temporary security
-                lockout.
+                Authenticate with your platform administrator identifier (
+                <span className="font-mono text-[#E8CD82]">ADMIN01</span>) and
+                password.
               </p>
 
               <div>
@@ -360,7 +583,7 @@ export function AdminPortalPage({
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="INADMIN"
+                  placeholder="ADMIN01"
                   className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 font-mono text-sm text-[#F5F5F5] focus:border-[#D4AF37] focus:outline-none"
                 />
               </div>
@@ -415,10 +638,11 @@ export function AdminPortalPage({
                 InvestIQ Admin Operations
               </div>
               <div className="font-mono text-[11px] text-[#E8CD82]">
-                Session: {setupState?.adminIdentifier ?? "INADMIN"} · Platform
+                Session: {setupState?.adminIdentifier ?? "ADMIN01"} · Active
                 Network:{" "}
                 {overview?.platformConfig.platformCardanoNetwork.toUpperCase() ??
-                  "PREPROD"}
+                  "PREPROD"}{" "}
+                · ADA ${overview?.marketData.adaUsdPrice.toFixed(4) ?? "—"}
               </div>
             </div>
           </div>
@@ -461,9 +685,11 @@ export function AdminPortalPage({
           {(
             [
               { id: "overview", label: "Overview & KPIs" },
-              { id: "users", label: `Users (${users.length})` },
+              { id: "users", label: `Users & Wallets (${users.length})` },
+              { id: "markets", label: "Market Quotes & API" },
+              { id: "research", label: "Research & Verification" },
               { id: "ledger", label: "Investments & Ledger" },
-              { id: "platform", label: "Platform & Cardano Settings" },
+              { id: "platform", label: "Network & Platform Settings" },
             ] as { id: AdminTab; label: string }[]
           ).map((t) => (
             <button
@@ -501,7 +727,7 @@ export function AdminPortalPage({
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-xl border border-[#8C6A22]/45 bg-[#171717] p-5">
                 <div className="text-xs text-[#A7A7A7]">Total Users</div>
-                <div className="mt-2 font-mono text-2xl font-bold text-[#F5F5F5]">
+                <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#F5F5F5]">
                   {overview.kpis.totalUsers}
                 </div>
                 <div className="mt-1 text-xs text-[#E8CD82]">
@@ -514,7 +740,7 @@ export function AdminPortalPage({
                 <div className="text-xs text-[#A7A7A7]">
                   Investment Purchase Volume
                 </div>
-                <div className="mt-2 font-mono text-2xl font-bold text-[#F5F5F5]">
+                <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#F5F5F5]">
                   ${overview.kpis.totalInvestmentVolumeUsd.toLocaleString()}
                 </div>
                 <div className="mt-1 text-xs text-[#A7A7A7]">
@@ -526,20 +752,20 @@ export function AdminPortalPage({
                 <div className="text-xs text-[#A7A7A7]">
                   Aggregate Holdings Value
                 </div>
-                <div className="mt-2 font-mono text-2xl font-bold text-[#D4AF37]">
+                <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#D4AF37]">
                   ${overview.kpis.aggregateHoldingsValueUsd.toLocaleString()}
                 </div>
                 <div className="mt-1 text-xs text-[#A7A7A7]">
                   {overview.kpis.activeHoldingsCount} open positions · $
-                  {overview.kpis.totalSettledCashUsd.toLocaleString()} cash
+                  {overview.kpis.totalSettledCashUsd.toLocaleString()} settled
                 </div>
               </div>
 
               <div className="rounded-xl border border-[#8C6A22]/45 bg-[#171717] p-5">
                 <div className="text-xs text-[#A7A7A7]">
-                  Total Withdrawals
+                  Wallet Withdrawals
                 </div>
-                <div className="mt-2 font-mono text-2xl font-bold text-[#F5F5F5]">
+                <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#F5F5F5]">
                   ${overview.kpis.totalWithdrawalsUsd.toLocaleString()}
                 </div>
                 <div className="mt-1 text-xs text-[#A7A7A7]">
@@ -550,13 +776,13 @@ export function AdminPortalPage({
 
               <div className="rounded-xl border border-[#8C6A22]/45 bg-[#171717] p-5">
                 <div className="text-xs text-[#A7A7A7]">
-                  Research &amp; Marketplace
+                  Research Commitments
                 </div>
-                <div className="mt-2 font-mono text-2xl font-bold text-[#F5F5F5]">
+                <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#F5F5F5]">
                   {overview.kpis.marketplaceReportsCount} reports
                 </div>
                 <div className="mt-1 text-xs text-[#A7A7A7]">
-                  {overview.kpis.marketplaceListingsCount} active listings
+                  SHA-256 registry &amp; verification active
                 </div>
               </div>
 
@@ -564,7 +790,7 @@ export function AdminPortalPage({
                 <div className="text-xs text-[#A7A7A7]">
                   Pending Transactions
                 </div>
-                <div className="mt-2 font-mono text-2xl font-bold text-[#E8CD82]">
+                <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#E8CD82]">
                   {overview.kpis.pendingTransactions}
                 </div>
                 <div className="mt-1 text-xs text-[#A7A7A7]">
@@ -576,11 +802,11 @@ export function AdminPortalPage({
                 <div className="text-xs text-[#A7A7A7]">
                   Failed Transactions
                 </div>
-                <div className="mt-2 font-mono text-2xl font-bold text-red-400">
+                <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-red-400">
                   {overview.kpis.failedTransactions}
                 </div>
                 <div className="mt-1 text-xs text-[#A7A7A7]">
-                  Brokerage / withdrawal errors
+                  Order or withdrawal errors
                 </div>
               </div>
 
@@ -588,7 +814,7 @@ export function AdminPortalPage({
                 <div className="text-xs text-[#A7A7A7]">
                   Flagged Suspicious Links
                 </div>
-                <div className="mt-2 font-mono text-2xl font-bold text-red-400">
+                <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-red-400">
                   {overview.kpis.flaggedScamLinks}
                 </div>
                 <div className="mt-1 text-xs text-[#A7A7A7]">
@@ -612,16 +838,16 @@ export function AdminPortalPage({
                   <div className="text-[#A7A7A7]">Brokerage Execution</div>
                   <div className="mt-1 font-semibold text-[#F5F5F5]">
                     {overview.platformConfig.liveBrokerageConfigured
-                      ? "Live Brokerage Adapter"
-                      : "Demo Brokerage Mode"}
+                      ? "Live Brokerage API Routing"
+                      : "Wallet-Backed Execution"}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[#A7A7A7]">AI Research Service</div>
+                  <div className="text-[#A7A7A7]">Market Quotes &amp; ROI Sync</div>
                   <div className="mt-1 font-semibold text-[#F5F5F5]">
-                    {overview.platformConfig.geminiConfigured
-                      ? "Gemini Key Configured"
-                      : "Awaiting GEMINI_API_KEY"}
+                    {overview.marketData.isLive
+                      ? `Live (${overview.marketData.liveTickerCount}/${overview.marketData.totalTickerCount}) · 10s sync`
+                      : "Reference Feed · 10s sync"}
                   </div>
                 </div>
                 <div>
@@ -637,7 +863,7 @@ export function AdminPortalPage({
           </div>
         )}
 
-        {/* TAB 2: USERS */}
+        {/* TAB 2: USERS & WALLETS */}
         {tab === "users" && (
           <div className="space-y-4">
             <form
@@ -673,8 +899,9 @@ export function AdminPortalPage({
                   <thead className="border-b border-[#8C6A22]/30 bg-[#111111] text-[#A7A7A7]">
                     <tr>
                       <th className="px-4 py-3">User</th>
-                      <th className="px-4 py-3">Focus</th>
-                      <th className="px-4 py-3 text-right">Settled Cash</th>
+                      <th className="px-4 py-3">Wallet Network</th>
+                      <th className="px-4 py-3 text-right">Settled USD</th>
+                      <th className="px-4 py-3 text-right">Settled ADA</th>
                       <th className="px-4 py-3 text-right">Holdings Value</th>
                       <th className="px-4 py-3 text-right">Activity</th>
                       <th className="px-4 py-3 text-right">Inspect</th>
@@ -684,11 +911,8 @@ export function AdminPortalPage({
                     {users.map((u) => {
                       const expanded = expandedUserId === u.id;
                       return (
-                        <>
-                          <tr
-                            key={u.id}
-                            className="hover:bg-[#111111]/70 transition-colors"
-                          >
+                        <Fragment key={u.id}>
+                          <tr className="hover:bg-[#111111]/70 transition-colors">
                             <td className="px-4 py-3">
                               <div className="font-semibold text-[#F5F5F5]">
                                 {u.name}
@@ -698,16 +922,20 @@ export function AdminPortalPage({
                               </div>
                             </td>
                             <td className="px-4 py-3 text-[#E8CD82]">
-                              {u.primaryActivity} · {u.defaultNetwork.toUpperCase()}
+                              {u.primaryActivity} ·{" "}
+                              {(u.connectedWalletNetwork ?? u.defaultNetwork).toUpperCase()}
                             </td>
-                            <td className="px-4 py-3 text-right font-mono text-[#F5F5F5]">
+                            <td className="px-4 py-3 text-right font-mono tabular-nums text-[#F5F5F5]">
                               ${u.settledCashUsd.toFixed(2)}
                             </td>
-                            <td className="px-4 py-3 text-right font-mono text-[#D4AF37]">
+                            <td className="px-4 py-3 text-right font-mono tabular-nums text-[#E8CD82]">
+                              {u.settledBalanceAda.toFixed(2)} ADA
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono tabular-nums text-[#D4AF37]">
                               ${u.holdingsValueUsd.toFixed(2)}
                             </td>
                             <td className="px-4 py-3 text-right text-[#A7A7A7]">
-                              {u.transactionsCount} tx · {u.reportsCount} rep
+                              {u.transactionsCount} tx
                             </td>
                             <td className="px-4 py-3 text-right">
                               <button
@@ -722,13 +950,21 @@ export function AdminPortalPage({
                             </td>
                           </tr>
                           {expanded && (
-                            <tr key={`${u.id}-detail`} className="bg-[#111111]">
-                              <td colSpan={6} className="px-5 py-4 space-y-2">
+                            <tr className="bg-[#111111]">
+                              <td colSpan={7} className="px-5 py-4 space-y-2.5">
                                 <div className="flex flex-wrap gap-6 text-xs">
                                   <div>
                                     Joined:{" "}
                                     <span className="text-[#F5F5F5]">
                                       {new Date(u.createdAt).toLocaleString()}
+                                    </span>
+                                  </div>
+                                  <div>
+                                    Connected Wallet:{" "}
+                                    <span className="font-mono text-[#E8CD82]">
+                                      {u.connectedWalletAddress
+                                        ? `${u.connectedWalletAddress.slice(0, 18)}…${u.connectedWalletAddress.slice(-10)}`
+                                        : "Not connected"}
                                     </span>
                                   </div>
                                   <div>
@@ -744,12 +980,6 @@ export function AdminPortalPage({
                                     </span>
                                   </div>
                                   <div>
-                                    Escrow Orders:{" "}
-                                    <span className="text-[#F5F5F5]">
-                                      {u.escrowOrdersCount}
-                                    </span>
-                                  </div>
-                                  <div>
                                     Flagged Links Checked:{" "}
                                     <span className="text-red-400">
                                       {u.suspiciousChecksCount}
@@ -757,9 +987,9 @@ export function AdminPortalPage({
                                   </div>
                                 </div>
                                 {u.holdings.length > 0 && (
-                                  <div className="pt-2">
-                                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[#A7A7A7] mb-1">
-                                      User Holdings (Zero Private Keys Shown)
+                                  <div className="pt-1">
+                                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[#A7A7A7] mb-1.5">
+                                      User Holdings
                                     </div>
                                     <div className="flex flex-wrap gap-2">
                                       {u.holdings.map((h) => (
@@ -777,7 +1007,7 @@ export function AdminPortalPage({
                               </td>
                             </tr>
                           )}
-                        </>
+                        </Fragment>
                       );
                     })}
                   </tbody>
@@ -787,7 +1017,556 @@ export function AdminPortalPage({
           </div>
         )}
 
-        {/* TAB 3: INVESTMENTS & LEDGER */}
+        {/* TAB 3: MARKET QUOTES & API */}
+        {tab === "markets" && overview && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#8C6A22]/55 bg-[#171717] p-5">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-[#D4AF37]">
+                  <Activity className="h-4 w-4" />
+                  <h2 className="text-sm font-semibold text-[#F5F5F5]">
+                    Live Stock Market Quotes &amp; Brokerage Execution Diagnostics
+                  </h2>
+                </div>
+                <p className="text-xs text-[#A7A7A7]">
+                  Source: <span className="text-[#E8CD82]">{overview.marketData.source}</span> ·
+                  Updated {new Date(overview.marketData.asOf).toLocaleTimeString()} · Client
+                  portfolio &amp; ROI% refresh every 10 seconds.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={refreshingQuotes}
+                onClick={() => void handleRefreshQuotes()}
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#D4AF37] px-4 py-2 text-xs font-semibold text-[#080808] hover:bg-[#E8CD82] disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${refreshingQuotes ? "animate-spin" : ""}`}
+                />
+                {refreshingQuotes ? "Syncing Quotes…" : "Refresh Live Quotes"}
+              </button>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="rounded-xl border border-[#8C6A22]/45 bg-[#171717] p-5">
+                <div className="text-xs text-[#A7A7A7]">ADA / USD Conversion Rate</div>
+                <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#D4AF37]">
+                  ${overview.marketData.adaUsdPrice.toFixed(4)}
+                </div>
+                <div className="mt-1 text-xs text-[#A7A7A7]">
+                  24h change: {overview.marketData.adaChangePct24h >= 0 ? "+" : ""}
+                  {overview.marketData.adaChangePct24h.toFixed(2)}%
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#8C6A22]/45 bg-[#171717] p-5">
+                <div className="text-xs text-[#A7A7A7]">Live Quote Coverage</div>
+                <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#F5F5F5]">
+                  {overview.marketData.liveTickerCount} / {overview.marketData.totalTickerCount}
+                </div>
+                <div className="mt-1 text-xs text-[#A7A7A7]">
+                  {overview.marketData.isLive
+                    ? "Real-time provider feed active"
+                    : "Fallback reference feed"}
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#8C6A22]/45 bg-[#171717] p-5">
+                <div className="text-xs text-[#A7A7A7]">Order Routing Adapter</div>
+                <div className="mt-2 text-base font-bold text-[#F5F5F5]">
+                  {overview.platformConfig.liveBrokerageConfigured
+                    ? "Live Brokerage API"
+                    : "Wallet-Backed Order Ledger"}
+                </div>
+                <div className="mt-1 text-xs text-[#A7A7A7]">
+                  {overview.platformConfig.geminiConfigured
+                    ? "AI Analyst: Gemini configured"
+                    : "AI Analyst: Awaiting GEMINI_API_KEY"}
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-[#8C6A22]/45 bg-[#171717]">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-[#8C6A22]/30 bg-[#111111] text-[#A7A7A7]">
+                  <tr>
+                    <th className="px-4 py-3">Ticker</th>
+                    <th className="px-4 py-3">Provider Symbol</th>
+                    <th className="px-4 py-3 text-right">Price (USD)</th>
+                    <th className="px-4 py-3 text-right">24h Move</th>
+                    <th className="px-4 py-3">Feed Source</th>
+                    <th className="px-4 py-3 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#8C6A22]/20">
+                  {overview.marketData.quotes.map((q) => (
+                    <tr key={q.ticker} className="hover:bg-[#111111]/60">
+                      <td className="px-4 py-3 font-mono font-bold text-[#E8CD82]">
+                        {q.ticker}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[#A7A7A7]">
+                        {q.symbol}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-[#F5F5F5]">
+                        ${q.priceUsd < 5 ? q.priceUsd.toFixed(4) : q.priceUsd.toFixed(2)}
+                      </td>
+                      <td
+                        className={`px-4 py-3 text-right font-mono tabular-nums font-semibold ${
+                          q.changePct24h >= 0 ? "text-emerald-400" : "text-red-400"
+                        }`}
+                      >
+                        {q.changePct24h >= 0 ? "+" : ""}
+                        {q.changePct24h.toFixed(2)}%
+                      </td>
+                      <td className="px-4 py-3 text-[#A7A7A7]">{q.source}</td>
+                      <td className="px-4 py-3 text-right">
+                        <span
+                          className={`font-semibold ${
+                            q.isLive ? "text-emerald-400" : "text-[#E8CD82]"
+                          }`}
+                        >
+                          {q.isLive ? "Live" : "Reference"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: RESEARCH & VERIFICATION (CONSOLIDATED ADMIN OPERATIONS) */}
+        {tab === "research" && overview && (
+          <div className="space-y-6">
+            <div className="grid gap-6 lg:grid-cols-2">
+              {/* Admin Publish Research & Generate SHA-256 Digest */}
+              <form
+                onSubmit={handlePublishReport}
+                className="rounded-xl border border-[#8C6A22]/55 bg-[#171717] p-6 space-y-4"
+              >
+                <div className="flex items-center gap-2 text-[#D4AF37]">
+                  <FileText className="h-4 w-4" />
+                  <h2 className="text-sm font-semibold text-[#F5F5F5]">
+                    Publish &amp; Fingerprint Research Note (Admin)
+                  </h2>
+                </div>
+                <p className="text-xs text-[#A7A7A7]">
+                  Research publishing and on-chain SHA-256 registry anchoring are managed
+                  here by Operations rather than user marketplaces.
+                </p>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs text-[#A7A7A7] mb-1">
+                      Company Ticker
+                    </label>
+                    <select
+                      value={repTicker}
+                      onChange={(e) => setRepTicker(e.target.value)}
+                      className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 text-xs text-[#F5F5F5]"
+                    >
+                      {(companies.length > 0
+                        ? companies.map((c) => ({ ticker: c.ticker, label: `${c.ticker} — ${c.name}` }))
+                        : [
+                            { ticker: "AAPL", label: "AAPL — Apple Inc." },
+                            { ticker: "MSFT", label: "MSFT — Microsoft Corp." },
+                            { ticker: "NVDA", label: "NVDA — NVIDIA Corp." },
+                            { ticker: "GOOGL", label: "GOOGL — Alphabet Inc." },
+                            { ticker: "COIN", label: "COIN — Coinbase Global Inc." },
+                            { ticker: "BLK", label: "BLK — BlackRock Inc." },
+                            { ticker: "ASML", label: "ASML — ASML Holding N.V." },
+                            { ticker: "ARM", label: "ARM — Arm Holdings plc" },
+                          ]
+                      ).map((opt) => (
+                        <option key={opt.ticker} value={opt.ticker}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-[#A7A7A7] mb-1">
+                      Category
+                    </label>
+                    <select
+                      value={repCategory}
+                      onChange={(e) => setRepCategory(e.target.value as ResearchCategory)}
+                      className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 text-xs text-[#F5F5F5]"
+                    >
+                      {RESEARCH_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs text-[#A7A7A7] mb-1">
+                    Research Title
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={repTitle}
+                    onChange={(e) => setRepTitle(e.target.value)}
+                    placeholder="e.g., Q4 Cloud Infrastructure Margin Assessment"
+                    className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 text-xs text-[#F5F5F5]"
+                  />
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="block text-xs text-[#A7A7A7] mb-1">Rating</label>
+                    <select
+                      value={repRating}
+                      onChange={(e) =>
+                        setRepRating(
+                          e.target.value as "Outperform" | "Neutral" | "Underperform",
+                        )
+                      }
+                      className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 text-xs text-[#F5F5F5]"
+                    >
+                      <option value="Outperform">Outperform</option>
+                      <option value="Neutral">Neutral</option>
+                      <option value="Underperform">Underperform</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-[#A7A7A7] mb-1">
+                      Target Price ($)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={repTargetPrice}
+                      onChange={(e) => setRepTargetPrice(e.target.value)}
+                      placeholder="Auto"
+                      className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 text-xs font-mono text-[#F5F5F5]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-[#A7A7A7] mb-1">
+                      Coverage Period
+                    </label>
+                    <input
+                      type="text"
+                      value={repCoveragePeriod}
+                      onChange={(e) => setRepCoveragePeriod(e.target.value)}
+                      placeholder="FY 2025 / Q4"
+                      className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 text-xs text-[#F5F5F5]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs text-[#A7A7A7] mb-1">
+                    Executive Summary
+                  </label>
+                  <textarea
+                    required
+                    rows={2}
+                    value={repExecutiveSummary}
+                    onChange={(e) => setRepExecutiveSummary(e.target.value)}
+                    className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 text-xs text-[#F5F5F5]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs text-[#A7A7A7] mb-1">
+                    Valuation &amp; Risk Thesis
+                  </label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={repValuationThesis}
+                    onChange={(e) => setRepValuationThesis(e.target.value)}
+                    className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 text-xs text-[#F5F5F5]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs text-[#A7A7A7] mb-1">
+                    Optional Attachment (.txt, .md, .csv, .json, .pdf)
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-[#8C6A22]/50 bg-[#111111] px-3 py-2 text-xs text-[#E8CD82] hover:border-[#D4AF37]">
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>
+                      {repAttachment ? repAttachment.name : "Attach supporting research file"}
+                    </span>
+                    <input
+                      type="file"
+                      accept=".txt,.md,.csv,.json,.pdf"
+                      className="hidden"
+                      onChange={(e) => handleReportFileSelect(e.target.files?.[0])}
+                    />
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={publishingReport}
+                  className="w-full rounded-md bg-[#D4AF37] py-2.5 text-xs font-semibold text-[#080808] hover:bg-[#E8CD82] disabled:opacity-50"
+                >
+                  {publishingReport
+                    ? "Generating SHA-256 Digest…"
+                    : "Publish Report & Compute SHA-256"}
+                </button>
+              </form>
+
+              {/* Independent SHA-256 Verification Tool */}
+              <form
+                onSubmit={handleRunVerify}
+                className="rounded-xl border border-[#8C6A22]/55 bg-[#171717] p-6 space-y-4"
+              >
+                <div className="flex items-center gap-2 text-[#D4AF37]">
+                  <ShieldCheck className="h-4 w-4" />
+                  <h2 className="text-sm font-semibold text-[#F5F5F5]">
+                    SHA-256 Document Registry &amp; Verification Centre
+                  </h2>
+                </div>
+                <p className="text-xs text-[#A7A7A7]">
+                  Verify any published research dossier against its canonical SHA-256 digest
+                  and Cardano anchor status.
+                </p>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setVerifyMode("report")}
+                    className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+                      verifyMode === "report"
+                        ? "bg-[#D4AF37] text-[#080808]"
+                        : "border border-[#8C6A22]/40 bg-[#111111] text-[#A7A7A7]"
+                    }`}
+                  >
+                    Verify By Report
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVerifyMode("payload")}
+                    className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
+                      verifyMode === "payload"
+                        ? "bg-[#D4AF37] text-[#080808]"
+                        : "border border-[#8C6A22]/40 bg-[#111111] text-[#A7A7A7]"
+                    }`}
+                  >
+                    Verify Raw Payload
+                  </button>
+                </div>
+
+                {verifyMode === "report" ? (
+                  <div>
+                    <label className="block text-xs text-[#A7A7A7] mb-1">
+                      Select Research Dossier
+                    </label>
+                    <select
+                      value={verifyReportId}
+                      onChange={(e) => setVerifyReportId(e.target.value)}
+                      className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 text-xs text-[#F5F5F5]"
+                    >
+                      {overview.reports.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.ticker} — {r.title} ({r.commitmentStatus})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs text-[#A7A7A7] mb-1">
+                        Canonical JSON / Document Payload
+                      </label>
+                      <textarea
+                        rows={4}
+                        required
+                        value={verifyRawPayload}
+                        onChange={(e) => setVerifyRawPayload(e.target.value)}
+                        className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 font-mono text-xs text-[#F5F5F5]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-[#A7A7A7] mb-1">
+                        Expected SHA-256 Hex
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={verifyExpectedHex}
+                        onChange={(e) => setVerifyExpectedHex(e.target.value)}
+                        placeholder="64-character hex digest"
+                        className="w-full rounded-md border border-[#8C6A22]/50 bg-[#111111] px-3 py-2 font-mono text-xs text-[#F5F5F5]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={verifyingHash}
+                  className="rounded-md border border-[#D4AF37] bg-[#111111] px-4 py-2 text-xs font-semibold text-[#E8CD82] hover:bg-[#080808] disabled:opacity-50"
+                >
+                  {verifyingHash ? "Computing SHA-256…" : "Run Cryptographic Check"}
+                </button>
+
+                {verifyResult && (
+                  <div
+                    className={`rounded-lg border p-4 text-xs space-y-1.5 ${
+                      verifyResult.verified
+                        ? "border-emerald-700 bg-emerald-950/30 text-emerald-200"
+                        : "border-red-800 bg-red-950/30 text-red-200"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 font-semibold">
+                      {verifyResult.verified ? (
+                        <>
+                          <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                          <span>SHA-256 Integrity Verified</span>
+                        </>
+                      ) : (
+                        <>
+                          <XCircle className="h-4 w-4 text-red-400" />
+                          <span>Hash Mismatch</span>
+                        </>
+                      )}
+                    </div>
+                    <div className="font-mono text-[11px] break-all">
+                      Computed: {verifyResult.computedSha256Hex}
+                    </div>
+                    {verifyResult.committedSha256Hex && (
+                      <div className="font-mono text-[11px] break-all">
+                        Committed: {verifyResult.committedSha256Hex}
+                      </div>
+                    )}
+                    {verifyResult.commitmentStatus && (
+                      <div>
+                        Registry Status: {verifyResult.commitmentStatus}
+                        {verifyResult.cardanoTxHash
+                          ? ` · Tx ${verifyResult.cardanoTxHash.slice(0, 16)}…`
+                          : ""}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </form>
+            </div>
+
+            {/* Published Reports & Cardano Anchoring Controls */}
+            <section className="rounded-xl border border-[#8C6A22]/45 bg-[#171717] p-5 space-y-4">
+              <h2 className="text-sm font-semibold text-[#F5F5F5]">
+                Research Commitments &amp; Cardano Anchoring ({overview.reports.length})
+              </h2>
+              <div className="divide-y divide-[#8C6A22]/20">
+                {overview.reports.map((rep) => (
+                  <div key={rep.id} className="py-4 space-y-2.5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="text-sm font-semibold text-[#F5F5F5]">
+                          {rep.ticker} — {rep.title}
+                        </div>
+                        <div className="text-xs text-[#A7A7A7]">
+                          {rep.category} · {rep.rating} · Author: {rep.authorName} ·{" "}
+                          {new Date(rep.createdAt).toLocaleDateString()}
+                        </div>
+                      </div>
+                      <span
+                        className={`font-mono text-xs font-semibold ${
+                          rep.commitmentStatus === "Anchored"
+                            ? "text-emerald-400"
+                            : rep.commitmentStatus === "Revoked"
+                              ? "text-red-400"
+                              : "text-[#E8CD82]"
+                        }`}
+                      >
+                        {rep.commitmentStatus}
+                      </span>
+                    </div>
+
+                    <div className="font-mono text-[11px] text-[#A7A7A7] break-all">
+                      SHA-256: <span className="text-[#E8CD82]">{rep.sha256Hex}</span>
+                      {rep.cardanoTxHash && (
+                        <> · TxHash: {rep.cardanoTxHash}</>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <input
+                        type="text"
+                        value={anchorTxInputs[rep.id] ?? ""}
+                        onChange={(e) =>
+                          setAnchorTxInputs((prev) => ({
+                            ...prev,
+                            [rep.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="Optional 64-char Cardano txHash to confirm anchor"
+                        className="min-w-[260px] flex-1 rounded-md border border-[#8C6A22]/40 bg-[#111111] px-3 py-1.5 font-mono text-xs text-[#F5F5F5]"
+                      />
+                      <button
+                        type="button"
+                        disabled={reportBusyId === rep.id}
+                        onClick={() => void handleAnchorReport(rep.id)}
+                        className="rounded-md bg-[#D4AF37] px-3 py-1.5 text-xs font-semibold text-[#080808] hover:bg-[#E8CD82] disabled:opacity-50"
+                      >
+                        Anchor Commitment
+                      </button>
+                      {rep.commitmentStatus !== "Revoked" && (
+                        <button
+                          type="button"
+                          disabled={reportBusyId === rep.id}
+                          onClick={() => void handleRevokeReport(rep.id)}
+                          className="rounded-md border border-red-800 bg-red-950/50 px-3 py-1.5 text-xs font-semibold text-red-200 hover:bg-red-900/50 disabled:opacity-50"
+                        >
+                          Revoke
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Submitted Link Verification Checks */}
+            <section className="rounded-xl border border-[#8C6A22]/45 bg-[#171717] p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="h-4 w-4 text-[#D4AF37]" />
+                <h2 className="text-sm font-semibold text-[#F5F5F5]">
+                  Submitted Link Verification Audit Log
+                </h2>
+              </div>
+              {overview.recentScamChecks.length === 0 ? (
+                <p className="text-xs text-[#A7A7A7]">
+                  No link verification reports logged yet.
+                </p>
+              ) : (
+                <div className="divide-y divide-[#8C6A22]/20 text-xs">
+                  {overview.recentScamChecks.map((chk) => (
+                    <div
+                      key={chk.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-2.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="font-mono text-[#F5F5F5] truncate">
+                          {chk.submittedUrl}
+                        </div>
+                        <div className="text-[#A7A7A7]">
+                          {chk.claimedCompany} ·{" "}
+                          {new Date(chk.checkedAt).toLocaleString()}
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-medium text-[#E8CD82]">
+                        {chk.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* TAB 5: INVESTMENTS & LEDGER */}
         {tab === "ledger" && overview && (
           <div className="space-y-6">
             <section className="rounded-xl border border-[#8C6A22]/45 bg-[#171717] p-5 space-y-3">
@@ -815,13 +1594,13 @@ export function AdminPortalPage({
                           <td className="py-2.5 pr-4 font-semibold text-[#F5F5F5]">
                             {a.ticker} — {a.name}
                           </td>
-                          <td className="py-2.5 px-4 text-right font-mono text-[#A7A7A7]">
+                          <td className="py-2.5 px-4 text-right font-mono tabular-nums text-[#A7A7A7]">
                             {a.holderCount}
                           </td>
-                          <td className="py-2.5 px-4 text-right font-mono text-[#F5F5F5]">
+                          <td className="py-2.5 px-4 text-right font-mono tabular-nums text-[#F5F5F5]">
                             {a.totalQuantity.toFixed(4)}
                           </td>
-                          <td className="py-2.5 pl-4 text-right font-mono font-semibold text-[#D4AF37]">
+                          <td className="py-2.5 pl-4 text-right font-mono tabular-nums font-semibold text-[#D4AF37]">
                             ${a.totalValueUsd.toFixed(2)}
                           </td>
                         </tr>
@@ -838,7 +1617,7 @@ export function AdminPortalPage({
               </h2>
               {overview.recentTransactions.length === 0 ? (
                 <p className="text-xs text-[#A7A7A7]">
-                  No investment or cash transactions yet.
+                  No investment or wallet transactions yet.
                 </p>
               ) : (
                 <div className="divide-y divide-[#8C6A22]/20 text-xs">
@@ -851,10 +1630,10 @@ export function AdminPortalPage({
                         <span className="font-mono font-semibold text-[#E8CD82]">
                           {tx.kind}
                         </span>{" "}
-                        · {tx.ticker ?? "USD Cash"} ·{" "}
+                        · {tx.ticker ?? tx.executionMode} ·{" "}
                         <span className="text-[#A7A7A7]">{tx.notes}</span>
                       </div>
-                      <div className="font-mono text-[#F5F5F5]">
+                      <div className="font-mono tabular-nums text-[#F5F5F5]">
                         ${tx.grossAmountUsd.toFixed(2)} · {tx.status}
                       </div>
                     </div>
@@ -865,31 +1644,59 @@ export function AdminPortalPage({
 
             <section className="rounded-xl border border-[#8C6A22]/45 bg-[#171717] p-5 space-y-3">
               <h2 className="text-sm font-semibold text-[#F5F5F5]">
-                Recent Submitted Link Verification Checks
+                Wallet Withdrawal Ledger
               </h2>
-              {overview.recentScamChecks.length === 0 ? (
+              {overview.recentWithdrawals.length === 0 ? (
                 <p className="text-xs text-[#A7A7A7]">
-                  No link verification reports logged yet.
+                  No wallet withdrawals requested yet.
                 </p>
               ) : (
                 <div className="divide-y divide-[#8C6A22]/20 text-xs">
-                  {overview.recentScamChecks.map((chk) => (
+                  {overview.recentWithdrawals.map((wd) => (
                     <div
-                      key={chk.id}
+                      key={wd.id}
                       className="flex flex-wrap items-center justify-between gap-3 py-2.5"
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="font-mono text-[#F5F5F5] truncate">
-                          {chk.submittedUrl}
-                        </div>
-                        <div className="text-[#A7A7A7]">
-                          {chk.claimedCompany} ·{" "}
-                          {new Date(chk.checkedAt).toLocaleString()}
-                        </div>
+                      <div>
+                        <span className="font-mono font-semibold text-[#E8CD82]">
+                          {wd.destinationNetwork.toUpperCase()}
+                        </span>{" "}
+                        · {wd.destinationAddress.slice(0, 18)}…{wd.destinationAddress.slice(-8)}
                       </div>
-                      <span className="rounded border border-[#8C6A22]/40 bg-[#111111] px-2 py-1 text-[11px] text-[#E8CD82]">
-                        {chk.status}
-                      </span>
+                      <div className="font-mono tabular-nums text-[#F5F5F5]">
+                        ${wd.netPayoutUsd.toFixed(2)} ({wd.amountAda.toFixed(2)} ADA) ·{" "}
+                        {wd.status}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-xl border border-[#8C6A22]/45 bg-[#171717] p-5 space-y-3">
+              <h2 className="text-sm font-semibold text-[#F5F5F5]">
+                Cardano Commitment &amp; Script Activity
+              </h2>
+              {overview.ledgerTransactions.length === 0 ? (
+                <p className="text-xs text-[#A7A7A7]">
+                  No Cardano commitment transactions recorded yet.
+                </p>
+              ) : (
+                <div className="divide-y divide-[#8C6A22]/20 text-xs">
+                  {overview.ledgerTransactions.map((ltx) => (
+                    <div
+                      key={ltx.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-2.5"
+                    >
+                      <div>
+                        <span className="font-mono font-semibold text-[#E8CD82]">
+                          {ltx.kind}
+                        </span>{" "}
+                        · <span className="text-[#A7A7A7]">{ltx.summary}</span>
+                      </div>
+                      <div className="font-mono text-[#F5F5F5]">
+                        {ltx.network.toUpperCase()} · {ltx.status}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -898,7 +1705,7 @@ export function AdminPortalPage({
           </div>
         )}
 
-        {/* TAB 4: PLATFORM & CARDANO SETTINGS */}
+        {/* TAB 6: NETWORK & PLATFORM SETTINGS */}
         {tab === "platform" && overview && (
           <div className="space-y-6">
             <form
@@ -908,15 +1715,14 @@ export function AdminPortalPage({
               <div className="flex items-center gap-2 text-[#D4AF37]">
                 <ShieldCheck className="h-4 w-4" />
                 <h2 className="text-base font-semibold text-[#F5F5F5]">
-                  Platform Cardano Network Configuration (Admin Only)
+                  Platform Cardano Network Switcher (Admin Only)
                 </h2>
               </div>
               <p className="text-xs leading-relaxed text-[#A7A7A7]">
-                Select the default Cardano infrastructure network used across the
-                platform. Ordinary user accounts cannot change platform-wide
-                Cardano settings, and updating this setting never alters existing
-                users&apos; personal wallet bindings. Mainnet remains read-only
-                until Mainnet endpoints and deployed scripts are configured.
+                Only the Admin account (<span className="font-mono text-[#E8CD82]">ADMIN01</span>)
+                can switch the platform execution network between Cardano Preprod, Cardano
+                Mainnet, and Yaci DevKit. Connected user wallets must match the active
+                platform network before funding, buying, or withdrawing.
               </p>
 
               <div className="grid gap-3 md:grid-cols-3">
@@ -925,17 +1731,17 @@ export function AdminPortalPage({
                     {
                       id: "preprod",
                       title: "Cardano Preprod (Demeter)",
-                      desc: "Active test network for contracts & escrow verification.",
+                      desc: "Preprod testnet tokens and contracts via Demeter endpoints.",
                     },
                     {
                       id: "mainnet",
-                      title: "Cardano Mainnet (Read-Only)",
-                      desc: "Locked read-only until production endpoints & scripts are deployed.",
+                      title: "Cardano Mainnet",
+                      desc: "Live Mainnet wallet connections, purchases, and withdrawals.",
                     },
                     {
                       id: "devnet",
                       title: "Yaci DevKit (Local Devnet)",
-                      desc: "Local node & indexer environment for development.",
+                      desc: "Local node and indexer environment for development.",
                     },
                   ] as { id: CardanoNetworkId; title: string; desc: string }[]
                 ).map((net) => {
@@ -993,7 +1799,7 @@ export function AdminPortalPage({
             {/* Demeter Ports Status */}
             <section className="rounded-xl border border-[#8C6A22]/45 bg-[#171717] p-6 space-y-4">
               <h2 className="text-sm font-semibold text-[#F5F5F5]">
-                Demeter Preprod Endpoints &amp; Server Secrets Status
+                Cardano Infrastructure &amp; Server Secrets Status
               </h2>
               <div className="overflow-x-auto rounded-lg border border-[#8C6A22]/30">
                 <table className="w-full text-left text-xs">

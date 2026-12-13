@@ -26,11 +26,10 @@ import {
 } from "./server/auth.js";
 import {
   buildPortfolioOverview,
-  depositDemoCash,
+  depositFromConnectedWallet,
   executeBuyOrder,
   executeSellOrder,
-  recordAdaTransferCheck,
-  requestCashWithdrawal,
+  requestWalletWithdrawal,
   simulateSettlementForUser,
 } from "./server/brokerage.js";
 import {
@@ -42,6 +41,7 @@ import {
   submitCardanoTxCbor,
 } from "./server/cardano.js";
 import { generateResearchWithGemini } from "./server/gemini.js";
+import { getLiveMarketSnapshot, syncLiveMarketQuotes } from "./server/marketData.js";
 import { verifyInvestmentLink } from "./server/scamVerifier.js";
 import {
   canonicalReportPayload,
@@ -141,7 +141,7 @@ app.post("/api/auth/register", (req, res) => {
       password: String(password ?? ""),
       avatarUrl: typeof avatarUrl === "string" ? avatarUrl : null,
       primaryActivity:
-        primaryActivity === "Buy" || primaryActivity === "Provide"
+        primaryActivity === "Invest" || primaryActivity === "Verify"
           ? primaryActivity
           : "Analyse",
     });
@@ -191,7 +191,6 @@ app.patch("/api/profile", requireAuth, (req: AuthedRequest, res) => {
       username,
       avatarUrl,
       primaryActivity,
-      defaultNetwork,
       riskTolerance,
     } = req.body ?? {};
 
@@ -220,17 +219,10 @@ app.patch("/api/profile", requireAuth, (req: AuthedRequest, res) => {
     }
     if (
       primaryActivity === "Analyse" ||
-      primaryActivity === "Buy" ||
-      primaryActivity === "Provide"
+      primaryActivity === "Invest" ||
+      primaryActivity === "Verify"
     ) {
       user.primaryActivity = primaryActivity;
-    }
-    if (
-      defaultNetwork === "preprod" ||
-      defaultNetwork === "mainnet" ||
-      defaultNetwork === "devnet"
-    ) {
-      user.defaultNetwork = defaultNetwork;
     }
     if (
       riskTolerance === "Conservative" ||
@@ -313,7 +305,8 @@ app.post("/api/reports/:id/view", requireAuth, (req: AuthedRequest, res) => {
 });
 
 // Companies & Financial Data
-app.get("/api/companies", (req, res) => {
+app.get("/api/companies", async (req, res) => {
+  await syncLiveMarketQuotes();
   const store = getStore();
   const q = String(req.query.q ?? "").trim().toLowerCase();
   const sector = String(req.query.sector ?? "").trim();
@@ -333,7 +326,8 @@ app.get("/api/companies", (req, res) => {
   res.json({ companies: list });
 });
 
-app.get("/api/companies/:ticker", (req, res) => {
+app.get("/api/companies/:ticker", async (req, res) => {
+  await syncLiveMarketQuotes();
   const store = getStore();
   const ticker = String(req.params.ticker).toUpperCase();
   const company = store.companies.find((c) => c.ticker === ticker);
@@ -1337,8 +1331,19 @@ app.get("/api/transactions", requireAuth, (req: AuthedRequest, res) => {
   res.json({ transactions });
 });
 
-// Investment Discovery Catalogue, Portfolio, Demo Brokerage & Withdrawals
-app.get("/api/investments/catalogue", (req, res) => {
+// Investment Discovery Catalogue, Live Market Quotes, Portfolio, Wallet Deposits & Withdrawals
+app.get("/api/investments/quotes", async (req, res) => {
+  const force = req.query.force === "1";
+  const snapshot = await syncLiveMarketQuotes(force);
+  const store = getStore();
+  res.json({
+    ...snapshot,
+    platformNetwork: store.adminConfig.platformCardanoNetwork,
+  });
+});
+
+app.get("/api/investments/catalogue", async (req, res) => {
+  const marketSnap = await syncLiveMarketQuotes();
   const store = getStore();
   const q = String(req.query.q ?? "").trim().toLowerCase();
   const assetType = String(req.query.assetType ?? "").trim();
@@ -1354,7 +1359,7 @@ app.get("/api/investments/catalogue", (req, res) => {
     assets = assets.filter((a) => a.market === market);
   }
   if (availability === "Tradable") {
-    assets = assets.filter((a) => a.tradableStatus === "DemoBrokerageAvailable");
+    assets = assets.filter((a) => a.tradableStatus === "WalletTradeAvailable");
   } else if (availability === "ResearchOnly") {
     assets = assets.filter((a) => a.tradableStatus === "ResearchOnly");
   }
@@ -1378,24 +1383,36 @@ app.get("/api/investments/catalogue", (req, res) => {
     assets.sort((a, b) => a.changePct24h - b.changePct24h);
   }
 
-  res.json({ assets });
+  res.json({
+    assets,
+    adaUsdPrice: marketSnap.adaUsdPrice,
+    platformNetwork: store.adminConfig.platformCardanoNetwork,
+    marketData: {
+      source: marketSnap.source,
+      asOf: marketSnap.asOf,
+      isLive: marketSnap.isLive,
+      liveTickerCount: marketSnap.liveTickerCount,
+      totalTickerCount: marketSnap.totalTickerCount,
+    },
+  });
 });
 
-app.get("/api/investments/portfolio", requireAuth, (req: AuthedRequest, res) => {
+app.get("/api/investments/portfolio", requireAuth, async (req: AuthedRequest, res) => {
+  await syncLiveMarketQuotes();
   res.json(buildPortfolioOverview(req.user!.id));
 });
 
-app.post("/api/investments/deposit-demo", requireAuth, (req: AuthedRequest, res) => {
+app.post("/api/investments/deposit-wallet", requireAuth, async (req: AuthedRequest, res) => {
   try {
-    const amountUsd = Number(req.body?.amountUsd);
-    const fundingSourceLabel =
-      typeof req.body?.fundingSourceLabel === "string"
-        ? req.body.fundingSourceLabel
-        : undefined;
-    const result = depositDemoCash({
+    await syncLiveMarketQuotes();
+    const { walletAddress, walletNetworkId, amountAda, txHash } = req.body ?? {};
+    const result = depositFromConnectedWallet({
       userId: req.user!.id,
-      amountUsd,
-      fundingSourceLabel,
+      walletAddress: String(walletAddress ?? ""),
+      walletNetworkId:
+        typeof walletNetworkId === "number" ? walletNetworkId : undefined,
+      amountAda: Number(amountAda),
+      txHash: typeof txHash === "string" ? txHash : null,
     });
     res.status(201).json({
       ...result,
@@ -1403,20 +1420,27 @@ app.post("/api/investments/deposit-demo", requireAuth, (req: AuthedRequest, res)
     });
   } catch (err) {
     res.status(400).json({
-      error: err instanceof Error ? err.message : "Failed to credit demo cash.",
+      error:
+        err instanceof Error
+          ? err.message
+          : "Failed to credit deposit from connected Cardano wallet.",
     });
   }
 });
 
-app.post("/api/investments/buy", requireAuth, (req: AuthedRequest, res) => {
+app.post("/api/investments/buy", requireAuth, async (req: AuthedRequest, res) => {
   try {
-    const { ticker, quantity, amountUsd, paymentMethod } = req.body ?? {};
-    const result = executeBuyOrder({
+    await syncLiveMarketQuotes();
+    const { ticker, quantity, amountUsd, walletAddress, walletNetworkId } =
+      req.body ?? {};
+    const result = await executeBuyOrder({
       userId: req.user!.id,
       ticker: String(ticker ?? ""),
+      walletAddress: String(walletAddress ?? ""),
+      walletNetworkId:
+        typeof walletNetworkId === "number" ? walletNetworkId : undefined,
       quantity: quantity !== undefined ? Number(quantity) : undefined,
       amountUsd: amountUsd !== undefined ? Number(amountUsd) : undefined,
-      paymentMethod: typeof paymentMethod === "string" ? paymentMethod : undefined,
     });
     res.status(201).json({
       ...result,
@@ -1429,10 +1453,11 @@ app.post("/api/investments/buy", requireAuth, (req: AuthedRequest, res) => {
   }
 });
 
-app.post("/api/investments/sell", requireAuth, (req: AuthedRequest, res) => {
+app.post("/api/investments/sell", requireAuth, async (req: AuthedRequest, res) => {
   try {
+    await syncLiveMarketQuotes();
     const { ticker, quantity } = req.body ?? {};
-    const result = executeSellOrder({
+    const result = await executeSellOrder({
       userId: req.user!.id,
       ticker: String(ticker ?? ""),
       quantity: Number(quantity),
@@ -1448,7 +1473,8 @@ app.post("/api/investments/sell", requireAuth, (req: AuthedRequest, res) => {
   }
 });
 
-app.post("/api/investments/simulate-settlement", requireAuth, (req: AuthedRequest, res) => {
+app.post("/api/investments/simulate-settlement", requireAuth, async (req: AuthedRequest, res) => {
+  await syncLiveMarketQuotes();
   const result = simulateSettlementForUser(req.user!.id);
   res.json({
     ...result,
@@ -1456,16 +1482,17 @@ app.post("/api/investments/simulate-settlement", requireAuth, (req: AuthedReques
   });
 });
 
-app.post("/api/investments/withdraw", requireAuth, (req: AuthedRequest, res) => {
+app.post("/api/investments/withdraw", requireAuth, async (req: AuthedRequest, res) => {
   try {
-    const { amountUsd, destinationType, destinationLabel } = req.body ?? {};
-    const cleanDestType =
-      destinationType === "BrokerageWire" ? "BrokerageWire" : "BankACH";
-    const result = requestCashWithdrawal({
+    await syncLiveMarketQuotes();
+    const { amountUsd, walletAddress, walletNetworkId, txHash } = req.body ?? {};
+    const result = requestWalletWithdrawal({
       userId: req.user!.id,
+      walletAddress: String(walletAddress ?? ""),
+      walletNetworkId:
+        typeof walletNetworkId === "number" ? walletNetworkId : undefined,
       amountUsd: Number(amountUsd),
-      destinationType: cleanDestType,
-      destinationLabel: String(destinationLabel ?? ""),
+      txHash: typeof txHash === "string" ? txHash : null,
     });
     res.status(201).json({
       ...result,
@@ -1474,28 +1501,6 @@ app.post("/api/investments/withdraw", requireAuth, (req: AuthedRequest, res) => 
   } catch (err) {
     res.status(400).json({
       error: err instanceof Error ? err.message : "Withdrawal failed.",
-    });
-  }
-});
-
-app.post("/api/investments/ada-transfer", requireAuth, (req: AuthedRequest, res) => {
-  try {
-    const store = getStore();
-    const { walletAddress, amountAda, txHash } = req.body ?? {};
-    const tx = recordAdaTransferCheck({
-      userId: req.user!.id,
-      walletAddress: String(walletAddress ?? ""),
-      amountAda: Number(amountAda),
-      txHash: typeof txHash === "string" ? txHash : null,
-      network: store.adminConfig.platformCardanoNetwork,
-    });
-    res.status(201).json({
-      transaction: tx,
-      portfolio: buildPortfolioOverview(req.user!.id),
-    });
-  } catch (err) {
-    res.status(400).json({
-      error: err instanceof Error ? err.message : "Failed to record Cardano transfer.",
     });
   }
 });
@@ -1544,7 +1549,7 @@ app.get("/api/verify-investment/history", requireAuth, (req: AuthedRequest, res)
   res.json({ checks });
 });
 
-// Protected Admin Portal Routes (INADMIN — separate session & strict auth)
+// Protected Admin Portal Routes (ADMIN01 — separate session & strict auth)
 app.get("/api/admin/status", (_req, res) => {
   res.json(getAdminSetupState());
 });
@@ -1624,6 +1629,185 @@ app.patch("/api/admin/settings", requireAdminAuth, async (req, res) => {
   }
 });
 
+app.post("/api/admin/quotes/refresh", requireAdminAuth, async (_req, res) => {
+  const snapshot = await syncLiveMarketQuotes(true);
+  res.json(snapshot);
+});
+
+app.post("/api/admin/reports", requireAdminAuth, async (req, res) => {
+  try {
+    const store = getStore();
+    const {
+      ticker,
+      title,
+      category,
+      coveragePeriod,
+      rating,
+      targetPriceUsd,
+      executiveSummary,
+      valuationThesis,
+      riskFactors,
+      attachment,
+    } = req.body ?? {};
+
+    const company = store.companies.find(
+      (c) => c.ticker === String(ticker ?? "").toUpperCase(),
+    );
+    if (!company) {
+      res.status(400).json({ error: "Valid company ticker is required." });
+      return;
+    }
+    if (!title || !executiveSummary || !valuationThesis) {
+      res.status(400).json({
+        error: "Title, executiveSummary, and valuationThesis are required.",
+      });
+      return;
+    }
+
+    const parsedAttachment = validateUploadAttachment(attachment);
+    const id = newId("rep");
+    const createdAt = new Date().toISOString();
+    const cleanRating: ResearchReport["rating"] =
+      rating === "Underperform" || rating === "Neutral" ? rating : "Outperform";
+    const cleanRisks = Array.isArray(riskFactors)
+      ? riskFactors.map((r) => String(r).trim()).filter(Boolean)
+      : company.riskFactors;
+
+    const canonicalPayload = canonicalReportPayload({
+      id,
+      ticker: company.ticker,
+      title: String(title).trim(),
+      authorName: "InvestIQ Admin Research Desk",
+      rating: cleanRating,
+      targetPriceUsd: Number(targetPriceUsd) || company.priceUsd,
+      executiveSummary: String(executiveSummary).trim(),
+      valuationThesis: String(valuationThesis).trim(),
+      riskFactors: cleanRisks,
+      createdAt,
+    });
+    const cardanoStatus = await getCardanoStatus(
+      store.adminConfig.platformCardanoNetwork,
+    );
+    const report: ResearchReport = {
+      id,
+      ticker: company.ticker,
+      companyName: company.name,
+      title: String(title).trim(),
+      category: cleanCategory(category),
+      coveragePeriod:
+        typeof coveragePeriod === "string" && coveragePeriod.trim()
+          ? coveragePeriod.trim()
+          : company.reportingPeriod,
+      authorId: "admin",
+      authorName: "InvestIQ Admin Research Desk",
+      authorCredentialHex:
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      createdAt,
+      rating: cleanRating,
+      targetPriceUsd: Number(targetPriceUsd) || company.priceUsd,
+      executiveSummary: String(executiveSummary).trim(),
+      valuationThesis: String(valuationThesis).trim(),
+      whatItInvestigates: String(executiveSummary).trim(),
+      questionsAnswered: [
+        `What drives ${company.name}'s revenue and cash flow?`,
+        `What are the key business risks facing ${company.ticker}?`,
+      ],
+      sourcesUsed: [company.dataSource],
+      deliverables: [
+        "Admin-published research dossier",
+        "Canonical JSON + SHA-256 verification fingerprint",
+      ],
+      riskFactors: cleanRisks,
+      attachmentName: parsedAttachment.name,
+      attachmentMime: parsedAttachment.mime,
+      attachmentTextPreview: parsedAttachment.preview,
+      attachmentSha256Hex: parsedAttachment.sha256Hex,
+      canonicalPayload,
+      sha256Hex: sha256Hex(canonicalPayload),
+      commitmentStatus: "Prepared",
+      cardanoTxHash: null,
+      policyId:
+        cardanoStatus.validators.find((v) =>
+          v.title.includes("research_registry.mint"),
+        )?.hash ?? null,
+      registryAddress: cardanoStatus.registryAddressPreview,
+    };
+    store.reports.unshift(report);
+    saveStore(store);
+    res.status(201).json({ report });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "Failed to publish admin research note.",
+    });
+  }
+});
+
+app.post("/api/admin/reports/:id/anchor", requireAdminAuth, async (req, res) => {
+  const store = getStore();
+  const report = store.reports.find((r) => r.id === req.params.id);
+  if (!report) {
+    res.status(404).json({ error: "Report not found." });
+    return;
+  }
+  const targetNetwork = store.adminConfig.platformCardanoNetwork;
+  const { cardanoTxHash } = req.body ?? {};
+  const cleanTxHash =
+    typeof cardanoTxHash === "string" &&
+    /^[0-9a-fA-F]{64}$/.test(cardanoTxHash.trim())
+      ? cardanoTxHash.trim().toLowerCase()
+      : null;
+
+  const cardanoStatus = await getCardanoStatus(targetNetwork);
+  if (cleanTxHash) {
+    report.commitmentStatus = "Anchored";
+    report.cardanoTxHash = cleanTxHash;
+  }
+  report.registryAddress = cardanoStatus.registryAddressPreview;
+  report.policyId =
+    cardanoStatus.validators.find((v) =>
+      v.title.includes("research_registry.mint"),
+    )?.hash ?? report.policyId;
+
+  store.transactions.unshift({
+    id: newId("tx"),
+    kind: "CommitmentAnchor",
+    userId: "admin",
+    summary: `Admin ${cleanTxHash ? "anchored" : "prepared"} SHA-256 commitment for ${report.ticker} (${report.sha256Hex.slice(0, 12)}…)`,
+    amountAda: 2,
+    sha256Hex: report.sha256Hex,
+    cardanoTxHash: cleanTxHash,
+    network: targetNetwork,
+    status: cleanTxHash ? "ConfirmedOnChain" : "UnsignedTxPrepared",
+    createdAt: new Date().toISOString(),
+  });
+  saveStore(store);
+  res.json({ report });
+});
+
+app.post("/api/admin/reports/:id/revoke", requireAdminAuth, (req, res) => {
+  const store = getStore();
+  const report = store.reports.find((r) => r.id === req.params.id);
+  if (!report) {
+    res.status(404).json({ error: "Report not found." });
+    return;
+  }
+  report.commitmentStatus = "Revoked";
+  store.transactions.unshift({
+    id: newId("tx"),
+    kind: "CommitmentRevoke",
+    userId: "admin",
+    summary: `Admin revoked commitment for ${report.ticker} (${report.id})`,
+    amountAda: 0,
+    sha256Hex: report.sha256Hex,
+    cardanoTxHash: report.cardanoTxHash,
+    network: store.adminConfig.platformCardanoNetwork,
+    status: "Recorded",
+    createdAt: new Date().toISOString(),
+  });
+  saveStore(store);
+  res.json({ report });
+});
+
 // Cardano Infrastructure & Live Chain Inspection (Strict Network Isolation)
 app.get("/api/cardano/status", async (req, res) => {
   const store = getStore();
@@ -1640,7 +1824,9 @@ app.get("/api/cardano/tx/:txHash", async (req, res) => {
     res.status(400).json({ error: "Invalid 64-character hex Cardano txHash." });
     return;
   }
-  const network = parseCardanoNetwork(req.query.network);
+  const network = req.query.network
+    ? parseCardanoNetwork(req.query.network)
+    : getStore().adminConfig.platformCardanoNetwork;
   const result = await queryChainEndpoint(`txs/${txHash}`, network);
   if (!result.ok) {
     res.status(result.status).json({ error: result.error });
@@ -1655,7 +1841,9 @@ app.get("/api/cardano/address/:address/utxos", async (req, res) => {
     res.status(400).json({ error: "Invalid Cardano bech32 address." });
     return;
   }
-  const network = parseCardanoNetwork(req.query.network);
+  const network = req.query.network
+    ? parseCardanoNetwork(req.query.network)
+    : getStore().adminConfig.platformCardanoNetwork;
   if (network === "mainnet" && address.startsWith("addr_test1")) {
     res.status(400).json({
       error: "Testnet address (addr_test1...) cannot be queried on Mainnet.",
@@ -1686,7 +1874,9 @@ app.get("/api/cardano/address/:address/utxos", async (req, res) => {
 });
 
 app.get("/api/cardano/protocol-params", async (req, res) => {
-  const network = parseCardanoNetwork(req.query.network);
+  const network = req.query.network
+    ? parseCardanoNetwork(req.query.network)
+    : getStore().adminConfig.platformCardanoNetwork;
   const result = await queryOgmiosProtocolParams(network);
   if (!result.ok) {
     res.status(result.status).json({ error: result.error });
@@ -1705,7 +1895,9 @@ app.post("/api/cardano/submit", requireAuth, async (req, res) => {
       .json({ error: "Valid even-length hex CBOR signedTxCborHex is required." });
     return;
   }
-  const network = parseCardanoNetwork(req.body?.network);
+  const network = req.body?.network
+    ? parseCardanoNetwork(req.body.network)
+    : getStore().adminConfig.platformCardanoNetwork;
   const result = await submitCardanoTxCbor(signedTxCborHex, network);
   if (!result.ok) {
     res.status(result.status).json({ error: result.error });

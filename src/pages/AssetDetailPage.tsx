@@ -1,18 +1,26 @@
 import { useState } from "react";
-import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, RefreshCw, Wallet as WalletIcon } from "lucide-react";
 import { apiRequest } from "../api";
 import type {
+  CardanoNetworkId,
   InvestmentAsset,
   InvestmentTransaction,
+  MarketDataMeta,
   PageId,
   PortfolioOverviewPayload,
+  WalletConnection,
 } from "../types";
+import { walletMatchesPlatformNetwork } from "../utils/cardanoWallet";
 import { AssetMonogram } from "./InvestmentsDiscoveryPage";
 
 export function AssetDetailPage({
   asset,
   hasCompanyProfile,
   portfolio,
+  wallet,
+  activeNetwork,
+  adaUsdPrice,
+  marketMeta,
   token,
   onPortfolioUpdated,
   onOpenCompanyResearch,
@@ -22,6 +30,10 @@ export function AssetDetailPage({
   asset: InvestmentAsset;
   hasCompanyProfile: boolean;
   portfolio: PortfolioOverviewPayload | null;
+  wallet: WalletConnection | null;
+  activeNetwork: CardanoNetworkId;
+  adaUsdPrice: number;
+  marketMeta: MarketDataMeta | null;
   token: string | null;
   onPortfolioUpdated: (next: PortfolioOverviewPayload) => void;
   onOpenCompanyResearch: (ticker: string) => void;
@@ -32,18 +44,21 @@ export function AssetDetailPage({
     "configure",
   );
   const [inputMode, setInputMode] = useState<"amount" | "shares">("amount");
-  const [amountInput, setAmountInput] = useState("250");
+  const [amountInput, setAmountInput] = useState("25");
   const [sharesInput, setSharesInput] = useState("1");
-  const [paymentMethod, setPaymentMethod] = useState("Demo Settled Cash Balance");
+  const [depositAdaInput, setDepositAdaInput] = useState("100");
   const [loading, setLoading] = useState(false);
-  const [fundingBusy, setFundingBusy] = useState(false);
+  const [depositBusy, setDepositBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmedTx, setConfirmedTx] = useState<InvestmentTransaction | null>(
     null,
   );
 
-  const isTradable = asset.tradableStatus === "DemoBrokerageAvailable";
-  const settledCash = portfolio?.summary.availableCashUsd ?? 0;
+  const isTradable = asset.tradableStatus === "WalletTradeAvailable";
+  const walletConnectedAndValid = walletMatchesPlatformNetwork(wallet, activeNetwork);
+  const effectiveAdaUsd = portfolio?.adaUsdPrice ?? adaUsdPrice;
+  const settledCashUsd = portfolio?.summary.availableCashUsd ?? 0;
+  const settledAda = portfolio?.summary.availableAda ?? 0;
 
   const parsedShares =
     inputMode === "shares"
@@ -52,44 +67,62 @@ export function AssetDetailPage({
   const roundedShares = asset.supportsFractional
     ? Math.round(parsedShares * 1_000_000) / 1_000_000
     : Math.floor(parsedShares);
-  const estimatedCost = Math.round(roundedShares * asset.priceUsd * 100) / 100;
-  const brokerageFee = 0;
-  const totalRequired = Math.round((estimatedCost + brokerageFee) * 100) / 100;
+  const estimatedCostUsd = Math.round(roundedShares * asset.priceUsd * 100) / 100;
+  const estimatedCostAda =
+    effectiveAdaUsd > 0
+      ? Math.round((estimatedCostUsd / effectiveAdaUsd) * 10000) / 10000
+      : 0;
+  const totalRequiredUsd = estimatedCostUsd;
 
   const existingHolding = portfolio?.holdings.find(
     (h) => h.ticker === asset.ticker,
   );
 
-  const handleFundDemoCash = async (depositAmount: number) => {
+  const handleDepositFromWallet = async (adaAmount: number) => {
     if (!token) {
       onNavigate("auth");
       return;
     }
-    setFundingBusy(true);
+    if (!wallet || !walletConnectedAndValid) {
+      onNavigate("wallet");
+      return;
+    }
+    setDepositBusy(true);
     setError(null);
     try {
       const res = await apiRequest<{ portfolio: PortfolioOverviewPayload }>(
-        "/api/investments/deposit-demo",
+        "/api/investments/deposit-wallet",
         {
           method: "POST",
           token,
           body: {
-            amountUsd: depositAmount,
-            fundingSourceLabel: "Demo Brokerage Cash Funding",
+            walletAddress: wallet.address,
+            walletNetworkId: wallet.networkId,
+            amountAda: adaAmount,
           },
         },
       );
       onPortfolioUpdated(res.portfolio);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add demo cash.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to deposit from connected wallet.",
+      );
     } finally {
-      setFundingBusy(false);
+      setDepositBusy(false);
     }
   };
 
   const handleConfirmOrder = async () => {
     if (!token) {
       onNavigate("auth");
+      return;
+    }
+    if (!wallet || !walletConnectedAndValid) {
+      setError(
+        `Connect a ${activeNetwork.toUpperCase()} Cardano wallet before buying.`,
+      );
       return;
     }
     setLoading(true);
@@ -104,7 +137,8 @@ export function AssetDetailPage({
         body: {
           ticker: asset.ticker,
           quantity: roundedShares,
-          paymentMethod,
+          walletAddress: wallet.address,
+          walletNetworkId: wallet.networkId,
         },
       });
       setConfirmedTx(res.transaction);
@@ -169,7 +203,7 @@ export function AssetDetailPage({
 
               <div className="text-right">
                 <div className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-[#F5F5F5]">
-                  ${asset.priceUsd.toFixed(2)}
+                  ${asset.priceUsd < 5 ? asset.priceUsd.toFixed(4) : asset.priceUsd.toFixed(2)}
                 </div>
                 <div
                   className={`font-mono text-xs font-medium tabular-nums ${
@@ -179,7 +213,7 @@ export function AssetDetailPage({
                   }`}
                 >
                   {asset.changePct24h >= 0 ? "+" : ""}
-                  {asset.changePct24h.toFixed(2)}% (24h reference)
+                  {asset.changePct24h.toFixed(2)}% (24h)
                 </div>
               </div>
             </div>
@@ -229,9 +263,14 @@ export function AssetDetailPage({
               </div>
             </div>
 
-            <div className="text-xs text-slate-500 dark:text-[#A7A7A7]">
-              Source: {asset.dataSource} · Snapshot as of {asset.dataAsOfDate} ·{" "}
-              {asset.priceDisclaimer}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-[#A7A7A7]">
+              <span>
+                Source: {asset.dataSource} · {asset.priceDisclaimer}
+              </span>
+              <span className="inline-flex items-center gap-1 font-mono text-teal-700 dark:text-[#E8CD82]">
+                <RefreshCw className="h-3 w-3" />
+                {marketMeta?.source ?? "Live"} · 10s sync
+              </span>
             </div>
           </div>
 
@@ -244,7 +283,9 @@ export function AssetDetailPage({
                 <div className="mt-1 font-mono text-base font-semibold tabular-nums text-slate-900 dark:text-[#F5F5F5]">
                   {existingHolding.quantity} units · Avg Cost $
                   {existingHolding.averagePurchasePriceUsd.toFixed(2)} · Value $
-                  {existingHolding.currentHoldingValueUsd.toFixed(2)}
+                  {existingHolding.currentHoldingValueUsd.toFixed(2)} (
+                  {existingHolding.roiPct >= 0 ? "+" : ""}
+                  {existingHolding.roiPct.toFixed(2)}% ROI)
                 </div>
               </div>
               <button
@@ -258,13 +299,12 @@ export function AssetDetailPage({
           )}
         </div>
 
-        {/* Right Column: Buy Order Flow */}
+        {/* Right Column: Wallet-Required Buy Order Flow */}
         <div className="lg:col-span-5">
           <div className="rounded-xl border border-slate-200 dark:border-[#8C6A22]/50 bg-white dark:bg-[#171717] p-6 space-y-5">
             <div className="border-b border-slate-200 dark:border-[#8C6A22]/30 pb-4">
               <div className="text-xs font-semibold uppercase tracking-wide text-teal-700 dark:text-[#D4AF37]">
-                {portfolio?.brokerageStatus.label ??
-                  "DEMO MODE — Simulated Brokerage"}
+                {activeNetwork.toUpperCase()} WALLET EXECUTION · ZERO DEMO MONEY
               </div>
               <h2 className="mt-1 text-lg font-bold text-slate-900 dark:text-[#F5F5F5]">
                 Buy {asset.ticker}
@@ -278,25 +318,40 @@ export function AssetDetailPage({
                     Research Only Asset:
                   </span>{" "}
                   {asset.name} is an informational benchmark and is not available
-                  for brokerage order execution.
-                </p>
-                <p className="text-xs">
-                  To test Cardano Preprod ADA escrow workflows, open the Research
-                  Marketplace or Cardano Wallet.
+                  for order execution.
                 </p>
               </div>
             ) : !token ? (
               <div className="space-y-4">
                 <p className="text-sm text-slate-600 dark:text-[#A7A7A7]">
-                  Sign in or create an account to fund Demo Brokerage cash and
-                  simulate buying {asset.name}.
+                  Sign in and connect your {activeNetwork.toUpperCase()} Cardano
+                  wallet to purchase {asset.name}.
                 </p>
                 <button
                   type="button"
                   onClick={() => onNavigate("auth")}
                   className="w-full rounded-md bg-slate-900 dark:bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-white dark:text-[#080808]"
                 >
-                  Sign In to Trade (Demo Mode)
+                  Sign In to Trade
+                </button>
+              </div>
+            ) : !wallet || !walletConnectedAndValid ? (
+              <div className="space-y-4 rounded-lg border border-amber-300 dark:border-[#8C6A22] bg-amber-50/50 dark:bg-[#111111] p-5">
+                <div className="flex items-center gap-2 text-sm font-semibold text-amber-950 dark:text-[#E8CD82]">
+                  <WalletIcon className="h-4 w-4" />
+                  Connect {activeNetwork.toUpperCase()} Cardano Wallet Required
+                </div>
+                <p className="text-xs leading-relaxed text-amber-900 dark:text-[#A7A7A7]">
+                  Purchases require a connected Cardano CIP-30 wallet matching
+                  the admin-selected network ({activeNetwork.toUpperCase()}).
+                  All accounts start at $0.00 / 0.00 ADA with zero demo funds.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onNavigate("wallet")}
+                  className="w-full rounded-md bg-slate-900 dark:bg-[#D4AF37] px-4 py-2.5 text-xs font-semibold text-white dark:text-[#080808] hover:bg-slate-800 dark:hover:bg-[#E8CD82]"
+                >
+                  Connect Cardano Wallet ({activeNetwork.toUpperCase()})
                 </button>
               </div>
             ) : buyStep === "confirmed" && confirmedTx ? (
@@ -305,14 +360,13 @@ export function AssetDetailPage({
                   <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                   <div className="space-y-1 text-xs">
                     <div className="font-semibold text-emerald-950 dark:text-[#F5F5F5]">
-                      Order Executed ({confirmedTx.executionMode === "DemoSimulated" ? "Demo Simulation" : "Brokerage"})
+                      Order Filled ({confirmedTx.executionMode})
                     </div>
                     <div className="text-emerald-900 dark:text-[#A7A7A7]">
                       {confirmedTx.notes}
                     </div>
                     <div className="font-mono text-emerald-800 dark:text-[#E8CD82]">
-                      Order ID: {confirmedTx.id} · Settled Cash Remaining: $
-                      {settledCash.toFixed(2)}
+                      Order ID: {confirmedTx.id} · Remaining: ${settledCashUsd.toFixed(2)} ({settledAda.toFixed(2)} ADA)
                     </div>
                   </div>
                 </div>
@@ -339,34 +393,52 @@ export function AssetDetailPage({
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="flex items-center justify-between rounded-lg bg-slate-50 dark:bg-[#111111] border border-slate-200 dark:border-[#8C6A22]/30 px-4 py-3 text-xs">
-                  <span className="text-slate-600 dark:text-[#A7A7A7]">
-                    Available Settled Cash
-                  </span>
-                  <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-[#E8CD82]">
-                    ${settledCash.toFixed(2)} USD
-                  </span>
+                <div className="rounded-lg bg-slate-50 dark:bg-[#111111] border border-slate-200 dark:border-[#8C6A22]/30 p-3.5 space-y-1.5 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500 dark:text-[#A7A7A7]">
+                      Connected Wallet ({wallet.providerName})
+                    </span>
+                    <span className="font-mono font-semibold text-slate-900 dark:text-[#E8CD82]">
+                      {wallet.address.slice(0, 12)}…{wallet.address.slice(-6)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600 dark:text-[#A7A7A7]">
+                      Investable Settled Balance
+                    </span>
+                    <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-[#D4AF37]">
+                      ${settledCashUsd.toFixed(2)} ({settledAda.toFixed(2)} ADA)
+                    </span>
+                  </div>
                 </div>
 
-                {settledCash < totalRequired && (
+                {settledCashUsd < totalRequiredUsd && (
                   <div className="rounded-lg border border-amber-300 dark:border-[#8C6A22]/60 bg-amber-50 dark:bg-[#111111] p-3.5 space-y-2.5 text-xs">
                     <div className="text-amber-950 dark:text-[#E8CD82] font-medium">
-                      Insufficient demo settled cash for this order.
+                      Deposit {activeNetwork.toUpperCase()} ADA from your connected{" "}
+                      {wallet.providerName} wallet to cover ${totalRequiredUsd.toFixed(2)}.
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      {[1000, 5000].map((amt) => (
-                        <button
-                          key={amt}
-                          type="button"
-                          disabled={fundingBusy}
-                          onClick={() => void handleFundDemoCash(amt)}
-                          className="rounded-md bg-slate-900 dark:bg-[#D4AF37] px-3 py-1.5 text-xs font-semibold text-white dark:text-[#080808] disabled:opacity-50"
-                        >
-                          {fundingBusy
-                            ? "Adding…"
-                            : `+ Add $${amt.toLocaleString()} Demo Cash`}
-                        </button>
-                      ))}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        step="1"
+                        value={depositAdaInput}
+                        onChange={(e) => setDepositAdaInput(e.target.value)}
+                        className="w-24 rounded border border-slate-300 dark:border-[#8C6A22]/50 bg-white dark:bg-[#171717] px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:text-[#F5F5F5]"
+                      />
+                      <button
+                        type="button"
+                        disabled={depositBusy}
+                        onClick={() =>
+                          void handleDepositFromWallet(Number(depositAdaInput) || 50)
+                        }
+                        className="rounded-md bg-slate-900 dark:bg-[#D4AF37] px-3 py-1.5 text-xs font-semibold text-white dark:text-[#080808] disabled:opacity-50"
+                      >
+                        {depositBusy
+                          ? "Depositing…"
+                          : `Deposit ${Number(depositAdaInput) || 50} ADA ($${((Number(depositAdaInput) || 50) * effectiveAdaUsd).toFixed(2)})`}
+                      </button>
                     </div>
                   </div>
                 )}
@@ -428,26 +500,6 @@ export function AssetDetailPage({
                       </div>
                     )}
 
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-[#A7A7A7] mb-1">
-                        Payment Method
-                      </label>
-                      <select
-                        value={paymentMethod}
-                        onChange={(e) => setPaymentMethod(e.target.value)}
-                        className="w-full rounded-md border border-slate-300 dark:border-[#8C6A22]/50 bg-white dark:bg-[#111111] px-3 py-2 text-xs text-slate-900 dark:text-[#F5F5F5]"
-                      >
-                        <option value="Demo Settled Cash Balance">
-                          Demo Settled Cash Balance (USD)
-                        </option>
-                      </select>
-                      <p className="mt-1 text-[11px] text-slate-500 dark:text-[#A7A7A7]">
-                        Cardano ADA wallets settle research escrow on Cardano and
-                        do not directly buy regulated shares without a licensed
-                        conversion partner.
-                      </p>
-                    </div>
-
                     <div className="space-y-2 rounded-lg border border-slate-200 dark:border-[#8C6A22]/30 bg-slate-50 dark:bg-[#111111] p-4 text-xs">
                       <div className="flex justify-between">
                         <span className="text-slate-600 dark:text-[#A7A7A7]">
@@ -459,26 +511,26 @@ export function AssetDetailPage({
                       </div>
                       <div className="flex justify-between">
                         <span className="text-slate-600 dark:text-[#A7A7A7]">
-                          Reference Snapshot Price
+                          Live Quote Price
                         </span>
                         <span className="font-mono tabular-nums text-slate-900 dark:text-[#F5F5F5]">
-                          ${asset.priceUsd.toFixed(2)}
+                          ${asset.priceUsd < 5 ? asset.priceUsd.toFixed(4) : asset.priceUsd.toFixed(2)}
                         </span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-slate-600 dark:text-[#A7A7A7]">
-                          Brokerage Fee (Demo Mode)
+                          ADA Equivalent (@ ${effectiveAdaUsd.toFixed(4)})
                         </span>
                         <span className="font-mono tabular-nums text-slate-900 dark:text-[#F5F5F5]">
-                          $0.00
+                          {estimatedCostAda.toFixed(4)} ADA
                         </span>
                       </div>
                       <div className="flex justify-between border-t border-slate-200 dark:border-[#8C6A22]/25 pt-2 font-semibold">
                         <span className="text-slate-900 dark:text-[#F5F5F5]">
-                          Total Estimated Cost
+                          Total Order Value
                         </span>
                         <span className="font-mono tabular-nums text-slate-900 dark:text-[#E8CD82]">
-                          ${totalRequired.toFixed(2)} USD
+                          ${totalRequiredUsd.toFixed(2)} USD
                         </span>
                       </div>
                     </div>
@@ -495,9 +547,9 @@ export function AssetDetailPage({
                     <button
                       type="button"
                       disabled={
-                        totalRequired < 1 ||
+                        totalRequiredUsd < 1 ||
                         roundedShares <= 0 ||
-                        settledCash < totalRequired
+                        settledCashUsd < totalRequiredUsd
                       }
                       onClick={() => {
                         setError(null);
@@ -505,7 +557,7 @@ export function AssetDetailPage({
                       }}
                       className="w-full rounded-md bg-slate-900 dark:bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-white dark:text-[#080808] hover:bg-slate-800 dark:hover:bg-[#E8CD82] disabled:opacity-50"
                     >
-                      Review Order
+                      Review Wallet Purchase
                     </button>
                   </>
                 )}
@@ -514,18 +566,18 @@ export function AssetDetailPage({
                   <div className="space-y-4">
                     <div className="rounded-lg border border-slate-200 dark:border-[#8C6A22]/45 bg-slate-50 dark:bg-[#111111] p-4 space-y-2 text-xs">
                       <div className="font-semibold text-slate-900 dark:text-[#E8CD82]">
-                        Order Review &amp; Confirmation
+                        Confirm {activeNetwork.toUpperCase()} Purchase
                       </div>
                       <p className="text-slate-600 dark:text-[#A7A7A7]">
-                        You are placing a simulated Demo Brokerage buy order for{" "}
+                        Buying{" "}
                         <span className="font-semibold text-slate-900 dark:text-[#F5F5F5]">
                           {roundedShares} {asset.ticker}
                         </span>{" "}
-                        at reference price ${asset.priceUsd.toFixed(2)} (Total{" "}
+                        at live quote ${asset.priceUsd < 5 ? asset.priceUsd.toFixed(4) : asset.priceUsd.toFixed(2)} (Total{" "}
                         <span className="font-mono font-semibold text-slate-900 dark:text-[#F5F5F5]">
-                          ${totalRequired.toFixed(2)}
+                          ${totalRequiredUsd.toFixed(2)} / {estimatedCostAda.toFixed(4)} ADA
                         </span>
-                        ). Demo holdings do not represent real share custody.
+                        ) using connected wallet {wallet.address.slice(0, 14)}…
                       </p>
                     </div>
 
@@ -553,7 +605,7 @@ export function AssetDetailPage({
                         onClick={() => void handleConfirmOrder()}
                         className="flex-1 rounded-md bg-slate-900 dark:bg-[#D4AF37] px-4 py-2.5 text-sm font-semibold text-white dark:text-[#080808] hover:bg-slate-800 dark:hover:bg-[#E8CD82] disabled:opacity-50"
                       >
-                        {loading ? "Executing Order…" : "Confirm Demo Purchase"}
+                        {loading ? "Executing…" : "Confirm Purchase"}
                       </button>
                     </div>
                   </div>
