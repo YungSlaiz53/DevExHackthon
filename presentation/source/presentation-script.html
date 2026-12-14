@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>InvestIQ — 10-Minute Hackathon Presentation Script</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    @page {
+      size: Letter portrait;
+      margin: 0.6in 0.65in 0.65in 0.65in;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "DM Sans", "Segoe UI", system-ui, sans-serif;
+      color: #141416;
+      background: #ffffff;
+      font-size: 10.5pt;
+      line-height: 1.52;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .hero-banner {
+      background: #0c0c0e;
+      color: #f5f5f5;
+      border-radius: 10px;
+      padding: 20px 24px;
+      border: 1.5px solid #d4af37;
+      margin-bottom: 18px;
+    }
+
+    .eyebrow {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 8.5pt;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: #e8cd82;
+      margin-bottom: 5px;
+    }
+
+    h1 {
+      font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+      font-size: 20pt;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+    }
+
+    .hero-sub {
+      margin-top: 6px;
+      font-size: 10pt;
+      color: #cbd5e1;
+    }
+
+    .meta-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(212, 175, 55, 0.35);
+      font-size: 8.8pt;
+    }
+
+    .meta-strip strong { color: #e8cd82; display: block; font-family: "JetBrains Mono", monospace; font-size: 7.8pt; }
+
+    h2 {
+      font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+      font-size: 13pt;
+      font-weight: 700;
+      color: #0c0c0e;
+      margin: 16px 0 8px 0;
+      padding-bottom: 4px;
+      border-bottom: 2px solid #d4af37;
+    }
+
+    table.timing-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 16px;
+      font-size: 9pt;
+    }
+
+    table.timing-table th,
+    table.timing-table td {
+      padding: 6px 9px;
+      border-bottom: 1px solid #e2e8f0;
+      text-align: left;
+    }
+
+    table.timing-table th {
+      background: #141416;
+      color: #e8cd82;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 8pt;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    table.timing-table tr.total-row td {
+      font-weight: 700;
+      background: #fef9e7;
+      border-top: 1.5px solid #d4af37;
+    }
+
+    .slide-block {
+      border: 1px solid #e2e8f0;
+      border-left: 4px solid #d4af37;
+      border-radius: 7px;
+      padding: 12px 15px;
+      margin-bottom: 12px;
+      background: #fcfcfd;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .slide-block-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+
+    .slide-block-title {
+      font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+      font-size: 11.5pt;
+      font-weight: 700;
+      color: #0c0c0e;
+    }
+
+    .time-badge {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 8.2pt;
+      font-weight: 600;
+      background: #141416;
+      color: #e8cd82;
+      padding: 2px 8px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    .cue {
+      font-size: 8.8pt;
+      color: #7c5c12;
+      background: #fef8e2;
+      border: 1px solid #f0d78a;
+      border-radius: 5px;
+      padding: 4px 8px;
+      margin-bottom: 7px;
+      font-weight: 500;
+    }
+
+    .spoken {
+      font-size: 10pt;
+      color: #1e293b;
+      margin-bottom: 6px;
+    }
+
+    .transition {
+      font-size: 9pt;
+      font-style: italic;
+      color: #475569;
+      border-top: 1px dashed #cbd5e1;
+      padding-top: 5px;
+      margin-top: 5px;
+    }
+
+    .tips-box {
+      background: #0c0c0e;
+      color: #f5f5f5;
+      border-radius: 8px;
+      padding: 13px 16px;
+      margin-top: 12px;
+      break-inside: avoid;
+    }
+
+    .tips-box h3 {
+      font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+      color: #e8cd82;
+      font-size: 11pt;
+      margin-bottom: 6px;
+    }
+
+    .tips-box ul {
+      padding-left: 16px;
+      font-size: 9.2pt;
+      color: #e2e8f0;
+    }
+
+    .tips-box li { margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+
+  <div class="hero-banner">
+    <div class="eyebrow">Cardano DevX Hackathon · Live Speaker Guide</div>
+    <h1>InvestIQ — 10-Minute Pitch Presentation Script</h1>
+    <div class="hero-sub">
+      Full word-for-word narration, pacing cues, and slide transitions calibrated for a 10-minute live pitch followed by 10 minutes of judges’ Q&amp;A.
+    </div>
+    <div class="meta-strip">
+      <div><strong>LIVE APP</strong>https://investiq1.ai.studio</div>
+      <div><strong>REPOSITORY</strong>https://github.com/YungSlaiz53/DevExHackthon</div>
+      <div><strong>PITCH VIDEO</strong>https://youtu.be/Q06_nTOkpas</div>
+    </div>
+  </div>
+
+  <h2>Timing &amp; Pacing Breakdown (Total Target: 9m 35s)</h2>
+  <table class="timing-table">
+    <thead>
+      <tr>
+        <th style="width:12%;">Slide</th>
+        <th style="width:36%;">Topic</th>
+        <th style="width:16%;">Duration</th>
+        <th style="width:16%;">Elapsed</th>
+        <th style="width:20%;">Primary Emphasis</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>Slide 01</td><td>Cover &amp; Opening Hook</td><td>0:40</td><td>0:00 – 0:40</td><td>Identity &amp; Core Mission</td></tr>
+      <tr><td>Slide 02</td><td>The Problem</td><td>0:55</td><td>0:40 – 1:35</td><td>Fragmentation &amp; Scam Risk</td></tr>
+      <tr><td>Slide 03</td><td>Our Solution</td><td>1:00</td><td>1:35 – 2:35</td><td>Unified Workspace &amp; Zero Fake Cash</td></tr>
+      <tr><td>Slide 04</td><td>How InvestIQ Works (Live Screens)</td><td>1:15</td><td>2:35 – 3:50</td><td>5-Step Flow &amp; Ledger Honesty</td></tr>
+      <tr><td>Slide 05</td><td>Why Stocks &amp; Investments?</td><td>0:50</td><td>3:50 – 4:40</td><td>Audited Ground Truth &amp; Risk Framing</td></tr>
+      <tr><td>Slide 06</td><td>Value Prop &amp; Differentiation</td><td>1:00</td><td>4:40 – 5:40</td><td>Users vs. Analysts vs. Cardano</td></tr>
+      <tr><td>Slide 07</td><td>Business Model &amp; Revenue</td><td>1:00</td><td>5:40 – 6:40</td><td>5 Proposed Sustainable Streams</td></tr>
+      <tr><td>Slide 08</td><td>Market Opportunity &amp; Growth</td><td>0:55</td><td>6:40 – 7:35</td><td>Segments &amp; 4-Phase Strategy</td></tr>
+      <tr><td>Slide 09</td><td>Cardano Architecture &amp; Roadmap</td><td>1:10</td><td>7:35 – 8:45</td><td>Plutus V3 Contracts &amp; Real Status</td></tr>
+      <tr><td>Slide 10</td><td>Closing &amp; Call to Action</td><td>0:50</td><td>8:45 – 9:35</td><td>Anchor Statement &amp; Q&amp;A Handoff</td></tr>
+      <tr class="total-row">
+        <td colspan="2">Total Planned Speaking Time (leaves 0:25 buffer under 10:00 cap)</td>
+        <td>9:35</td>
+        <td>0:00 – 9:35</td>
+        <td>Clear, Unhurried Delivery</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2 style="page-break-before: always; break-before: page; margin-top: 0;">Slide-by-Slide Verbatim Script</h2>
+
+  <div class="slide-block">
+    <div class="slide-block-head">
+      <div class="slide-block-title">Slide 01 — Cover: InvestIQ</div>
+      <span class="time-badge">0:00 – 0:40 (40 sec)</span>
+    </div>
+    <div class="cue">Cue: Stand tall, pause 2 seconds on the title slide, make eye contact across the panel.</div>
+    <p class="spoken">
+      “Good morning judges and ecosystem builders. Every day, millions of people try to invest their savings—yet most of them start not with understanding, but with guesswork, scattered browser tabs, and unverified links shared online.
+      <br/><br/>
+      We built <strong>InvestIQ</strong> for the Cardano DevX Hackathon around a simple principle: <strong>Research Smarter. Invest Informed. Track Your Growth.</strong> InvestIQ is an AI-powered investment research, link verification, and portfolio tracking workspace anchored on Cardano Plutus V3.”
+    </p>
+    <div class="transition">Transition: “Let’s look at why everyday investors struggle before they ever place a single trade.”</div>
+  </div>
+
+  <div class="slide-block">
+    <div class="slide-block-head">
+      <div class="slide-block-title">Slide 02 — The Problem</div>
+      <span class="time-badge">0:40 – 1:35 (55 sec)</span>
+    </div>
+    <div class="cue">Cue: Point briefly to the four friction boxes, then trace the broken 4-stage flow across the bottom.</div>
+    <p class="spoken">
+      “When an individual investor evaluates an opportunity today, the workflow is broken across four gaps.
+      <br/><br/>
+      First, <strong>tool fragmentation</strong>: company disclosures live in one portal, AI chat in another, price quotes in a third, and crypto wallets somewhere else. Second, <strong>the jargon barrier</strong>: dense financial statements, share float, and cash-flow numbers overwhelm newcomers. Third, <strong>hype and phishing exposure</strong>: lookalike domains and guaranteed-return offers spread rapidly on social channels, with no simple way for non-technical users to inspect a URL safely. And fourth, <strong>research provenance</strong>: off-chain reports give readers zero cryptographic proof of who authored an analysis or whether it was altered later.”
+    </p>
+    <div class="transition">Transition: “InvestIQ brings that entire journey under one roof.”</div>
+  </div>
+
+  <div class="slide-block">
+    <div class="slide-block-head">
+      <div class="slide-block-title">Slide 03 — Our Solution</div>
+      <span class="time-badge">1:35 – 2:35 (60 sec)</span>
+    </div>
+    <div class="cue">Cue: Emphasize the core thesis banner and highlight the Zero-Demo-Money policy.</div>
+    <p class="spoken">
+      “From researching an investment opportunity to monitoring its performance, InvestIQ brings the investment journey together in five integrated layers.
+      <br/><br/>
+      First, <strong>plain-English company intelligence</strong> showing business fundamentals, leadership, ownership float, and quarterly cash flows. Second, a <strong>five-section AI Research Analyst</strong> powered by Gemini on our backend that strictly separates verified facts, calculated metrics, interpretation, illustrative scenarios, and unknown gaps. Third, a <strong>server-side investment link verifier</strong> that safely inspects external URLs for warning signs without exposing the user’s browser. Fourth, <strong>live 10-second market tracking</strong> across 19 equities, ETFs, index and bond funds funded through connected Cardano wallets—with zero fake demo cash; every account starts cleanly at zero dollars and zero ADA. And fifth, <strong>Cardano Plutus V3 smart contracts</strong> built in Aiken to fingerprint research reports and govern analyst escrow.”
+    </p>
+    <div class="transition">Transition: “Here is what that looks like inside the actual application running today.”</div>
+  </div>
+
+  <div class="slide-block">
+    <div class="slide-block-head">
+      <div class="slide-block-title">Slide 04 — How InvestIQ Works (Live Screenshots)</div>
+      <span class="time-badge">2:35 – 3:50 (75 sec)</span>
+    </div>
+    <div class="cue">Cue: Walk left-to-right across the five real screenshots. Be explicit and transparent on Steps 4 &amp; 5.</div>
+    <p class="spoken">
+      “These are real captures from our live app at <em>investiq1.ai.studio</em>.
+      <br/><br/>
+      Step one, <strong>Discover</strong>: users explore 19 assets synced every 10 seconds with Yahoo Finance quotes and live ADA-to-USD pricing. Step two, <strong>Analyse</strong>: clicking into a company like NVIDIA reveals readable revenue, debt, free cash flow, ownership float, quarterly charts, and our AI Analyst. Step three, <strong>Verify</strong>: users paste any unknown investment link for an SSRF-hardened check—here inspecting <em>apple.com</em> cleanly—or verify a report’s SHA-256 fingerprint. Step four, <strong>Invest</strong>: users connect any of 15-plus CIP-30 Cardano wallets like Lace, Eternl, Vespr, or Nami strictly matched to the admin-controlled Preprod or Mainnet network. And step five, <strong>Monitor</strong>: users track real deposits, T+1 settlement, and live 10-second ROI. To be completely transparent, purchases and portfolio balances currently run on InvestIQ’s wallet-funded ledger synced to live quotes—while regulated external brokerage order execution is scoped for our partner roadmap.”
+    </p>
+    <div class="transition">Transition: “Judges often ask why a Cardano project focuses heavily on public stocks and ETFs first.”</div>
+  </div>
+
+  <div class="slide-block">
+    <div class="slide-block-head">
+      <div class="slide-block-title">Slide 05 — Why Stocks and Investments?</div>
+      <span class="time-badge">3:50 – 4:40 (50 sec)</span>
+    </div>
+    <div class="cue">Cue: Highlight the Risk Principle box clearly—judges respect financial realism.</div>
+    <p class="spoken">
+      “Public companies and regulated ETFs provide audited quarterly revenue, net income, debt, and ownership disclosures. That gives everyday investors tangible ground truth to learn on—and gives our AI and verification engine verifiable facts rather than speculative noise.
+      <br/><br/>
+      Today, InvestIQ covers ten major technology and financial equities, five broad equity ETFs and index funds like SPY and VOO, three bond funds, plus Cardano ecosystem tracking. Just as important is our framing: <strong>InvestIQ never promises profits or eliminates market risk.</strong> Our role is clarity and verification before capital is committed.”
+    </p>
+    <div class="transition">Transition: “That clarity creates distinct value across three groups.”</div>
+  </div>
+
+  <div class="slide-block">
+    <div class="slide-block-head">
+      <div class="slide-block-title">Slide 06 — Value Proposition &amp; Differentiation</div>
+      <span class="time-badge">4:40 – 5:40 (60 sec)</span>
+    </div>
+    <div class="cue">Cue: Scan the three stakeholder cards, then summarize the bottom comparison row by row.</div>
+    <p class="spoken">
+      “For <strong>individual investors</strong>, we eliminate scattered tabs and enforce honest AI structure alongside pre-click link verification. For <strong>research analysts</strong>, our <span style="font-family:monospace">research_registry</span> validator anchors canonical 32-byte SHA-256 hashes under a one-shot <span style="font-family:monospace">INVESTIQ_CERT</span> NFT so work cannot be silently tampered with or falsely claimed. And for the <strong>Cardano ecosystem</strong>, InvestIQ demonstrates practical Plutus V3 composability using IOG’s <span style="font-family:monospace">contracts-library</span> pause and authorization modules across 15-plus CIP-30 wallets.
+      <br/><br/>
+      As the matrix shows, traditional brokers execute orders well but lack AI gap separation, scam link scanning, and on-chain integrity. Generic chatbots blend fact with guesswork. InvestIQ unites comprehension, safety, and cryptographic verification—while cleanly stating where live brokerage execution sits on our roadmap.”
+    </p>
+    <div class="transition">Transition: “So how does InvestIQ sustain itself commercially as it scales?”</div>
+  </div>
+
+  <div class="slide-block">
+    <div class="slide-block-head">
+      <div class="slide-block-title">Slide 07 — Business Model &amp; Revenue Opportunity</div>
+      <span class="time-badge">5:40 – 6:40 (60 sec)</span>
+    </div>
+    <div class="cue">Cue: Explicitly state that all commercial streams are proposed post-hackathon—zero active billing today.</div>
+    <p class="spoken">
+      “Right now, InvestIQ runs as an open hackathon build with zero active billing or fabricated revenue. Post-launch, our proposed model layers five sustainable streams aligned with user trust:
+      <br/><br/>
+      First, <strong>Premium Research Subscriptions</strong> for deeper multi-year dossiers and comparison exports. Second, <strong>Research Marketplace Escrow Fees</strong>—modest protocol fees on ADA-settled analyst deliverables governed by our already-compiled <span style="font-family:monospace">marketplace_escrow</span> smart contract. Third, <strong>Transaction or Execution Service Fees</strong>, introduced strictly where licensed brokerage partners and local regulations permit. Fourth, <strong>Premium AI Research &amp; Verification Tiers</strong> for higher-frequency analysis and URL checks. And fifth, <strong>Institutional and Ecosystem Partnerships</strong> licensing verification widgets and research feeds to wallets or educators.”
+    </p>
+    <div class="transition">Transition: “Here is who we serve first and how we roll out responsibly.”</div>
+  </div>
+
+  <div class="slide-block">
+    <div class="slide-block-head">
+      <div class="slide-block-title">Slide 08 — Market Opportunity &amp; Growth Strategy</div>
+      <span class="time-badge">6:40 – 7:35 (55 sec)</span>
+    </div>
+    <div class="cue">Cue: Trace the 4 phases left-to-right; keep tone grounded and execution-focused.</div>
+    <p class="spoken">
+      “We focus on three clear segments: new self-directed investors seeking plain-English literacy and scam safety, Cardano and Web3 wallet holders wanting unified equity and portfolio tracking, and independent analysts wanting tamper-evident publishing.
+      <br/><br/>
+      Rather than inventing inflated market-size numbers, our rollout follows four disciplined phases. Phase one—live today—delivers open research, AI briefs, link safety, and Preprod ledger tracking. Phase two brings interactive CIP-30 signing, validator audits, and our escrow-backed research marketplace. Phase three integrates regulated brokerage partners via the adapter already scaffolded in <span style="font-family:monospace">server/brokerage.ts</span>. And phase four opens institutional data and verification APIs.”
+    </p>
+    <div class="transition">Transition: “Let’s zoom into the technical Cardano foundation powering this today.”</div>
+  </div>
+
+  <div class="slide-block">
+    <div class="slide-block-head">
+      <div class="slide-block-title">Slide 09 — Cardano Integration, Roadmap &amp; Vision</div>
+      <span class="time-badge">7:35 – 8:45 (70 sec)</span>
+    </div>
+    <div class="cue">Cue: Emphasize the contrast between what is compiled/active vs. audited/Mainnet-planned.</div>
+    <p class="spoken">
+      “Our repository follows IOG’s <span style="font-family:monospace">cardano-init</span> architecture with a compiled CIP-57 blueprint and two Plutus V3 contracts written in Aiken v1.1.24.
+      <br/><br/>
+      First, <span style="font-family:monospace">research_registry</span> mints a one-shot commitment token and enforces an immutable 32-byte SHA-256 hash inside <span style="font-family:monospace">CommitmentDatum</span>, controllable only by the author’s credential. Second, <span style="font-family:monospace">marketplace_escrow</span> locks buyer ADA, enforces provider delivery-proof attestation before buyer release, supports post-expiry refunds, and prevents double-satisfaction attacks. Both compose <span style="font-family:monospace">contracts-library</span> pause governance and connect through MeshJS builders and Demeter Preprod services—Blockfrost, Ogmios, Kupo, and Submit API—plus Yaci DevKit locally.
+      <br/><br/>
+      Today, the full-stack app, AI analyst, link verifier, CIP-30 wallet integration, and Preprod endpoints are live. Next comes direct browser tx signing for anchoring and escrow UI, followed by security audits before Mainnet deployment and regulated brokerage partnerships.”
+    </p>
+    <div class="transition">Transition: “I will leave you with one core idea.”</div>
+  </div>
+
+  <div class="slide-block">
+    <div class="slide-block-head">
+      <div class="slide-block-title">Slide 10 — Closing &amp; Call to Action</div>
+      <span class="time-badge">8:45 – 9:35 (50 sec)</span>
+    </div>
+    <div class="cue">Cue: Slow down slightly for the final two sentences; gesture cleanly to the QR/links on screen.</div>
+    <p class="spoken">
+      “<strong>Investing should begin with understanding.</strong> When people have plain-English fundamentals, disciplined AI that admits what it does not know, automatic scam-link verification, and Cardano-backed research integrity in one place, better financial decisions follow naturally.
+      <br/><br/>
+      You can explore the live app at <em>investiq1.ai.studio</em>, inspect our Aiken contracts and full-stack code on GitHub at <em>YungSlaiz53/DevExHackthon</em>, and watch our walkthrough video on YouTube.
+      <br/><br/>
+      Thank you—we welcome your questions and look forward to collaborating across the Cardano ecosystem. Remember: <strong>Research Smarter. Invest Informed. Track Your Growth.</strong>”
+    </p>
+  </div>
+
+  <div class="tips-box">
+    <h3>Live Delivery Reminders for Judges’ Evaluation</h3>
+    <ul>
+      <li><strong>Stay 100% factual if interrupted:</strong> Never claim Mainnet validator deployment or live stock exchange brokerage execution is active today—point directly to Preprod readiness and <span style="font-family:monospace">server/brokerage.ts</span>.</li>
+      <li><strong>Keep your live tab open:</strong> Have <span style="font-family:monospace">https://investiq1.ai.studio</span> open on the NVDA Analysis or Verify Link tab during Q&amp;A in case judges ask to see the live 10s feed or SHA-256 verifier.</li>
+      <li><strong>Pace check:</strong> At 4:40 you should be starting Slide 06; if running ahead or behind, tighten or expand the Slide 06 stakeholder bullets accordingly.</li>
+    </ul>
+  </div>
+
+</body>
+</html>

@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>InvestIQ — Judges &amp; Investors Q&amp;A Preparation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    @page {
+      size: Letter portrait;
+      margin: 0.6in 0.65in 0.65in 0.65in;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "DM Sans", "Segoe UI", system-ui, sans-serif;
+      color: #141416;
+      background: #ffffff;
+      font-size: 10pt;
+      line-height: 1.5;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .hero-banner {
+      background: #0c0c0e;
+      color: #f5f5f5;
+      border-radius: 10px;
+      padding: 20px 24px;
+      border: 1.5px solid #d4af37;
+      margin-bottom: 18px;
+    }
+
+    .eyebrow {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 8.5pt;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: #e8cd82;
+      margin-bottom: 5px;
+    }
+
+    h1 {
+      font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+      font-size: 20pt;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+    }
+
+    .hero-sub {
+      margin-top: 6px;
+      font-size: 9.8pt;
+      color: #cbd5e1;
+    }
+
+    .section-title {
+      font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+      font-size: 12.5pt;
+      font-weight: 700;
+      color: #0c0c0e;
+      margin: 18px 0 10px 0;
+      padding: 5px 10px;
+      background: #fef8e2;
+      border-left: 4px solid #d4af37;
+      border-radius: 4px;
+    }
+
+    .qa-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 7px;
+      padding: 11px 14px;
+      margin-bottom: 10px;
+      background: #fcfcfd;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .qa-q {
+      font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+      font-size: 10.4pt;
+      font-weight: 700;
+      color: #0c0c0e;
+      margin-bottom: 5px;
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+    }
+
+    .qa-num {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 8.5pt;
+      background: #141416;
+      color: #e8cd82;
+      padding: 1px 6px;
+      border-radius: 4px;
+      shrink: 0;
+    }
+
+    .qa-a {
+      font-size: 9.6pt;
+      color: #1e293b;
+      padding-left: 2px;
+    }
+
+    .qa-ref {
+      margin-top: 5px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 8pt;
+      color: #7c5c12;
+    }
+
+    code {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 8.6pt;
+      background: #f1f5f9;
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="hero-banner">
+    <div class="eyebrow">Cardano DevX Hackathon · 10-Minute Q&amp;A Defense Brief</div>
+    <h1>InvestIQ — Judges &amp; Investors Q&amp;A Preparation</h1>
+    <div class="hero-sub">
+      24 high-probability technical, product, regulatory, and commercial questions answered strictly from verified repository code (<span style="font-family:monospace; color:#e8cd82;">github.com/YungSlaiz53/DevExHackthon</span>) and live Preprod state.
+    </div>
+  </div>
+
+  <!-- SECTION 1 -->
+  <div class="section-title">Category 1 — Product Reality, Brokerage Scope &amp; User Experience</div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q01</span>Can users buy real Apple or NVIDIA shares on a stock exchange through InvestIQ right now?</div>
+    <div class="qa-a">
+      <strong>No—not directly on a live public stock exchange today.</strong> InvestIQ syncs live market prices every 10 seconds across 19 stocks, ETFs, index funds, and bond funds, and lets users fund and track positions through their connected Cardano CIP-30 wallet on our platform ledger (with T+1 settlement accounting). A real-world brokerage execution adapter is built structurally in <code>server/brokerage.ts</code> using environment credentials (<code>BROKERAGE_API_URL</code>, <code>BROKERAGE_API_KEY</code>, <code>BROKERAGE_API_SECRET</code>), so connecting a licensed brokerage partner is part of our post-hackathon rollout.
+    </div>
+    <div class="qa-ref">Verified in: server/brokerage.ts, server/marketData.ts, server.ts</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q02</span>Why does every new account start at $0.00 and 0.00 ADA instead of demo funds?</div>
+    <div class="qa-a">
+      Fake demo balances distort risk perception and hide real wallet flows. By initializing every registered user strictly at <code>$0.00 / 0.00 ADA</code> and requiring an explicit CIP-30 wallet connection matched to the active network (Preprod or Mainnet) for deposits, allocations, and withdrawals, portfolio P&amp;L and transaction ledgers reflect genuine user actions only.
+    </div>
+    <div class="qa-ref">Verified in: server/store.ts, src/pages/MyInvestmentsPage.tsx, src/pages/WalletPage.tsx</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q03</span>Where do your live market prices and ROI calculations come from?</div>
+    <div class="qa-a">
+      <code>server/marketData.ts</code> polls live market quotes and ADA/USD exchange rates every 10 seconds (configured with Yahoo Finance live feed, plus support for Finnhub, TwelveData, and AlphaVantage API keys and graceful fallback if an upstream feed is unreachable). Portfolio unrealized/realized P&amp;L and ROI% recalculate dynamically on every 10-second cycle.
+    </div>
+    <div class="qa-ref">Verified in: server/marketData.ts, src/App.tsx</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q04</span>How do users register and how is account security handled?</div>
+    <div class="qa-a">
+      Users register and sign in via email/password authentication hashed with Node’s native <code>scrypt</code> + per-user random salt and HMAC-SHA256 bearer tokens (<code>server/auth.ts</code>). Platform administration (network switching between Preprod/Mainnet/Devnet and publishing/anchoring/revoking research reports) is isolated behind dedicated admin authentication at <code>/admin</code>.
+    </div>
+    <div class="qa-ref">Verified in: server/auth.ts, server/admin.ts, src/pages/AdminPortalPage.tsx</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q05</span>Why include ETFs and bond funds alongside individual stocks?</div>
+    <div class="qa-a">
+      Beginners should not feel pressured into single-stock speculation. Including broad index funds (<code>VTI</code>, <code>VOO</code>, <code>VT</code>), sector ETFs (<code>SPY</code>, <code>QQQ</code>), and Treasury/bond funds (<code>BND</code>, <code>TLT</code>, <code>SHY</code>) alongside 10 public company dossiers allows users to compare diversified instruments while keeping Cardano ecosystem research (<code>ADA-ECO</code>) transparently marked as Research Only.
+    </div>
+    <div class="qa-ref">Verified in: server/store.ts (19 seeded catalogue assets)</div>
+  </div>
+
+  <!-- SECTION 2 -->
+  <div class="section-title">Category 2 — AI Research Analyst &amp; Anti-Scam Link Verification</div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q06</span>How do you stop the AI Research Analyst from hallucinating financial metrics or giving reckless advice?</div>
+    <div class="qa-a">
+      <code>server/gemini.ts</code> injects the verified company record from our store and enforces a strict structured JSON schema dividing every brief into five explicit compartments: (1) <strong>Reported Facts</strong>, (2) <strong>Calculated Metrics</strong>, (3) <strong>Analyst Interpretation</strong>, (4) <strong>Hypothetical Scenarios</strong> (explicitly labeled illustrative, not forecasts), and (5) <strong>Unknown / Unverified</strong> gaps. Every saved brief is also serialized canonically and assigned a deterministic SHA-256 fingerprint.
+    </div>
+    <div class="qa-ref">Verified in: server/gemini.ts, src/pages/AiAssistantPage.tsx</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q07</span>Is the Gemini API key exposed in the browser?</div>
+    <div class="qa-a">
+      No. All <code>@google/genai</code> calls execute exclusively server-side through Express routes (<code>/api/ai/analyze</code> and <code>/api/verify-investment</code>). If no API key is configured, the backend degrades cleanly rather than exposing secrets or crashing the application.
+    </div>
+    <div class="qa-ref">Verified in: server/gemini.ts, server/scamVerifier.ts</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q08</span>How does the Investment Link Verifier protect both the user and your backend server?</div>
+    <div class="qa-a">
+      When a user submits a URL to <code>/api/verify-investment</code>, the user never visits the suspicious site directly. Our backend (<code>server/scamVerifier.ts</code>) enforces SSRF protection—resolving DNS, rejecting loopback, link-local, RFC1918 private IPs, and unsafe ports/redirects—plus rate limiting. It inspects HTTPS, Punycode/IDN lookalikes, high-risk TLDs, impersonated corporate domains (e.g., Apple, NVIDIA, Vanguard, BlackRock), and guaranteed-return or seed-phrase red flags before returning one of four honest verification statuses.
+    </div>
+    <div class="qa-ref">Verified in: server/scamVerifier.ts, src/pages/VerifyInvestmentPage.tsx</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q09</span>Does your scam verifier guarantee a website is regulated by the SEC, FCA, or FINMA?</div>
+    <div class="qa-a">
+      No, and the UI states that explicitly. Unless an official domain match is verified against known corporate records, the verifier does not invent regulator licenses—it highlights inconsistencies and reminds users to perform independent regulator lookups.
+    </div>
+    <div class="qa-ref">Verified in: server/scamVerifier.ts, src/pages/VerifyInvestmentPage.tsx</div>
+  </div>
+
+  <!-- SECTION 3 -->
+  <div class="section-title">Category 3 — Cardano Smart Contracts, Plutus V3 &amp; Wallet Architecture</div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q10</span>Why does InvestIQ need Cardano at all instead of just a standard Postgres/Web2 database?</div>
+    <div class="qa-a">
+      A private Web2 database lets a platform operator silently modify or backdate research reports and control escrow custody unilaterally. Cardano solves two specific trust gaps: (1) <code>research_registry</code> creates a public, timestamped, author-credentialed commitment token holding a 32-byte SHA-256 fingerprint so anyone can prove a report wasn’t altered; and (2) <code>marketplace_escrow</code> removes custodial payment trust between independent analysts and buyers via deterministic Plutus V3 release/refund conditions.
+    </div>
+    <div class="qa-ref">Verified in: on-chain/validators/*.ak, spec/investiq.md</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q11</span>Walk through the exact security invariants of <code>research_registry.ak</code>.</div>
+    <div class="qa-a">
+      Compiled in Aiken v1.1.24 (Plutus V3, script hash <code>3d3cdd36...</code>), it combines a minting policy and spending validator. Minting requires spending a unique <code>seed_utxo</code> (one-shot uniqueness) to mint exactly 1 <code>INVESTIQ_CERT</code> token into the validator address with an inline <code>CommitmentDatum</code> containing a strictly 32-byte <code>sha256_hash</code>, non-empty ticker, author credential, and <code>revoked == False</code>. Spending only permits the authorized author credential (via <code>contracts_library/authorization</code>) either to <code>Revoke</code>—which must preserve the exact 32-byte <code>sha256_hash</code>, ticker, and author—or <code>Close</code> by burning the commitment token. It also verifies <code>pause_protocol == False</code> from <code>contracts-library</code> Settings.
+    </div>
+    <div class="qa-ref">Verified in: on-chain/validators/research_registry.ak, blueprint/plutus.json</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q12</span>How does <code>marketplace_escrow.ak</code> prevent double-satisfaction and non-delivery disputes?</div>
+    <div class="qa-a">
+      Our spend validator (hash <code>c26cd8a5...</code>) enforces three strict invariants: (1) <strong>Single-script-input guard</strong> ensuring at most one input from the escrow script address per transaction (preventing double-satisfaction); (2) <strong>Delivery attestation before release</strong>—the provider must execute <code>MarkDelivered</code> setting <code>delivered = True</code> and attaching a 32-byte <code>delivery_proof_hash</code> before the buyer can sign <code>ApproveAndRelease</code> (which enforces output value <code>&gt;= price_lovelace</code> directly to <code>provider_address</code>); and (3) <strong>Post-expiry refund safety</strong>—after <code>expiry_posix</code>, only the buyer’s authorized credential can execute <code>ClaimRefund</code>.
+    </div>
+    <div class="qa-ref">Verified in: on-chain/validators/marketplace_escrow.ak</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q13</span>How do you use <code>contracts-library</code> and how are off-chain transactions built?</div>
+    <div class="qa-a">
+      Both Aiken validators import <code>input-output-hk/contracts-library-aiken (v0.1.0)</code> for pluggable credential authorization (supporting both <code>VerificationKey</code> and withdraw-0 <code>Script</code> credentials) and global protocol pause governance via a Settings reference UTxO. Off-chain, <code>off-chain/src/contract.ts</code> uses <code>@meshsdk/core</code> and <code>@contracts-library/meshjs (0.2.0)</code> reading solely from <code>blueprint/plutus.json</code>—keeping on-chain and off-chain decoupled via the CIP-57 blueprint contract.
+    </div>
+    <div class="qa-ref">Verified in: off-chain/src/contract.ts, AGENTS.md</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q14</span>What is actually deployed on Cardano today vs. still Preprod/pending?</div>
+    <div class="qa-a">
+      Both Plutus V3 validators are compiled into <code>blueprint/plutus.json</code>, off-chain MeshJS contract classes are implemented, and our backend connects to Demeter Preprod services (Blockfrost, Ogmios, Kupo, Submit API) with <code>networkOperational: true</code> and Yaci DevKit local chain support. However, <strong>Mainnet validators are not yet deployed</strong> (<code>validatorsDeployed: false</code>), and AI-prepared reports show <code>Prepared</code> off-chain status until anchored by a signed Preprod/Mainnet transaction. Interactive browser CIP-30 transaction signing for registry anchoring and the marketplace UI are next-phase deliverables.
+    </div>
+    <div class="qa-ref">Verified in: server/cardano.ts, blueprint/plutus.json, src/pages/ReportViewerPage.tsx</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q15</span>Which Cardano wallets work, and how do you handle CIP-30 addresses?</div>
+    <div class="qa-a">
+      <code>src/utils/cardanoWallet.ts</code> scans <code>window.cardano</code> for 15+ browser wallets—Lace, Eternl, Nami, Vespr, Flint, Typhon, Yoroi, Begin, GeroWallet, NuFi, Tokeo, Exodus, CardWallet, CCVault, plus custom keys and manual Bech32 binding. Because CIP-30 returns CBOR hex bytes, we implemented a pure-TypeScript BIP-173 Bech32 encoder/decoder that validates network tags (<code>addr_test1</code> for Preprod/Devnet vs. <code>addr1</code> for Mainnet) against the admin-configured platform network.
+    </div>
+    <div class="qa-ref">Verified in: src/utils/cardanoWallet.ts, src/pages/WalletPage.tsx</div>
+  </div>
+
+  <!-- SECTION 4 -->
+  <div class="section-title">Category 4 — Commercial Viability, Regulation &amp; Sustainability</div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q16</span>Why did you remove the user-facing “Buy Research” dashboard before this pitch?</div>
+    <div class="qa-a">
+      In our recent refactor, we prioritized core user clarity and strict wallet-ledger integrity: moving research publishing and on-chain anchoring governance to the Admin Portal while keeping user-facing research open and verifiable via SHA-256 inspection. Because the underlying <code>marketplace_escrow.ak</code> validator, MeshJS builder, and backend escrow endpoints remain intact in the codebase, re-enabling paid analyst discovery once Preprod signing and audits are complete is straightforward.
+    </div>
+    <div class="qa-ref">Verified in: server.ts, src/pages/AdminPortalPage.tsx, on-chain/validators/marketplace_escrow.ak</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q17</span>What stops InvestIQ from running afoul of securities or investment-advice regulations?</div>
+    <div class="qa-a">
+      Two deliberate safeguards: First, InvestIQ frames its AI and company pages strictly as structured informational research—separating reported disclosures from hypothetical scenarios and explicitly stating we do not promise profits or personalize investment advice. Second, live real-world securities order execution is deliberately separated behind <code>server/brokerage.ts</code> so it will only be enabled through licensed, regulated brokerage partners in permitted jurisdictions.
+    </div>
+    <div class="qa-ref">Verified in: server/gemini.ts, server/brokerage.ts, Slide 05 &amp; Slide 07</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q18</span>How do you acquire users without paid marketing or unrealistic yields?</div>
+    <div class="qa-a">
+      Trust-led utility. New users arrive for two free high-intent tools: checking whether an investment website sent to them online is a scam (Verify Link) and reading plain-English fundamentals on major public companies without signing up for complex brokerages first. Once they trust the analysis, wallet connection and portfolio tracking create organic retention.
+    </div>
+    <div class="qa-ref">Verified in: Slide 08, public routes in src/App.tsx</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q19</span>What is your defensible moat if large brokerages add AI chat?</div>
+    <div class="qa-a">
+      Traditional brokerages profit from order volume and keep research closed inside their silos. InvestIQ’s moat is structural alignment: unconflicted plain-English research, server-side anti-phishing link verification across external offers, and open Cardano SHA-256 authorship and escrow rails that portable independent analysts can build reputation on outside any single broker.
+    </div>
+    <div class="qa-ref">Verified in: Slide 06</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q20</span>Who maintains the company fundamental data as filings update quarterly?</div>
+    <div class="qa-a">
+      Currently, 10 major equities are maintained with explicit reporting period and source metadata (<code>dataAsOfDate</code>, <code>reportingPeriod</code>, <code>publicFilings</code>) paired with 10-second live quote feeds from Yahoo Finance (or Finnhub/TwelveData/AlphaVantage). In Phase 2–4, automated EDGAR/disclosure ingestion and admin-curated verification will update quarterly fundamentals continuously.
+    </div>
+    <div class="qa-ref">Verified in: server/store.ts, server/marketData.ts, src/pages/CompanyResearchPage.tsx</div>
+  </div>
+
+  <!-- SECTION 5 -->
+  <div class="section-title">Category 5 — Testing, DevEx, Operations &amp; Post-Hackathon Execution</div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q21</span>How can judges verify the smart contracts and off-chain code locally?</div>
+    <div class="qa-a">
+      The repository includes a top-level <code>Justfile</code>: <code>just build</code> compiles Aiken contracts into <code>blueprint/plutus.json</code> and builds MeshJS off-chain + devnet tooling; <code>just test</code> executes Aiken validator unit tests and off-chain tests; and <code>just -f devnet/Justfile dev</code> spins up a local Yaci DevKit chain and populates <code>.env</code> endpoints automatically without manual wiring.
+    </div>
+    <div class="qa-ref">Verified in: Justfile, AGENTS.md, on-chain/, off-chain/, devnet/</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q22</span>Why is there an Admin Portal with network switching?</div>
+    <div class="qa-a">
+      To avoid accidental network mismatches, only authenticated platform administrators can switch the platform network state (<code>preprod</code>, <code>mainnet</code>, or <code>devnet</code>) or pause/manage report anchoring and revocation. Users’ connected CIP-30 wallets are automatically validated against that active network.
+    </div>
+    <div class="qa-ref">Verified in: server/admin.ts, server/cardano.ts, src/pages/AdminPortalPage.tsx</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q23</span>What are your immediate next milestones over the 90 days after this hackathon?</div>
+    <div class="qa-a">
+      (1) Wire direct browser CIP-30 transaction signing for report anchoring and escrow settlement on Preprod; (2) Conduct an independent Aiken validator audit covering Datum bounds, fee scripts, and pause edge cases; (3) Deploy audited validators to Cardano Mainnet and re-open the analyst marketplace UI; and (4) Begin sandbox integration discussions with regulated brokerage API providers.
+    </div>
+    <div class="qa-ref">Verified in: Slide 08 &amp; Slide 09 Roadmap</div>
+  </div>
+
+  <div class="qa-card">
+    <div class="qa-q"><span class="qa-num">Q24</span>What single takeaway should judges remember about InvestIQ?</div>
+    <div class="qa-a">
+      InvestIQ does not sell hype or fake yields—we built a working, transparent bridge between everyday equity research, scam-link defense, and Cardano Plutus V3 verification so investing starts with verified understanding.
+    </div>
+    <div class="qa-ref">Core Thesis · Slide 10</div>
+  </div>
+
+</body>
+</html>
